@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { inventoryRepo } from '@/data/repositories/inventory-repo';
@@ -12,13 +11,14 @@ import { startOfWeek, weekDates, todayDate } from '@/domain/date';
 import { ALL_SLOTS, type MealSlot } from '@/domain/meal-slot';
 import { deriveShoppingListFromComponents } from '@/domain/shopping-list';
 import type { AssembledMeal } from '@/domain/meal-assembly';
+import { MealDetailSheet } from '@/components/meal-detail-sheet';
 
 const DAY_LABELS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 
 export default function SemanaPage() {
-  const router = useRouter();
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
   const [today] = useState(() => todayDate());
+  const [openMeal, setOpenMeal] = useState<{ date: string; slot: MealSlot } | null>(null);
   const inventory = useLiveQuery(() => inventoryRepo.list(), [], []);
   const meals = useLiveQuery(() => assembledMealRepo.list(), [], []);
   const components = useLiveQuery(() => componentRepo.list(), [], []);
@@ -156,7 +156,7 @@ export default function SemanaPage() {
                   return (
                     <button
                       key={slot}
-                      onClick={() => router.push(`/armar?date=${date}&slot=${slot}`)}
+                      onClick={() => setOpenMeal({ date, slot })}
                       style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0', background: 'transparent', border: 'none', textAlign: 'left', minHeight: 44 }}
                     >
                       <span style={{ width: 14, fontSize: 11, fontWeight: 700, color: '#766F64', flexShrink: 0 }}>{slot}</span>
@@ -181,6 +181,15 @@ export default function SemanaPage() {
           );
         })}
       </div>
+      {openMeal && (
+        <MealDetailSheet
+          meal={findMeal(openMeal.date, openMeal.slot)}
+          date={openMeal.date}
+          slot={openMeal.slot}
+          componentMap={componentMap}
+          onClose={() => setOpenMeal(null)}
+        />
+      )}
     </div>
   );
 }

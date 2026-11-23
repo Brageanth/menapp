@@ -16,6 +16,7 @@ import {
 } from '@/domain/component';
 import { ComponentRow } from '@/components/component-row';
 import Link from 'next/link';
+import { RecipeDetailSheet } from '@/components/recipe-detail-sheet';
 
 const ComponentAiSheet = dynamic(() => import('@/components/component-ai-sheet').then((m) => m.ComponentAiSheet));
 
@@ -24,6 +25,7 @@ export default function ComponentesPage() {
   const [query, setQuery] = useState('');
   const [role, setRole] = useState<RoleId | null>(null);
   const [favoriteOnly, setFavoriteOnly] = useState(false);
+  const [viewing, setViewing] = useState<Component | null>(null);
   const [editing, setEditing] = useState<Component | 'new' | null>(null);
   const [duplicateWarning, setDuplicateWarning] = useState<string | null>(null);
 
@@ -78,7 +80,7 @@ export default function ComponentesPage() {
       <div style={{ padding: '26px 24px 12px', borderBottom: '1px solid #E3DED3', display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-            <h1 style={{ fontSize: 32 }}>Componentes</h1>
+            <h1 style={{ fontSize: 32 }}>Recetas</h1>
             <div style={{ fontSize: 13, color: '#766F64' }}>{filtered.length} de {components.filter((c) => c.status === 'active').length}</div>
           </div>
           <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
@@ -116,7 +118,7 @@ export default function ComponentesPage() {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Buscar componente"
+            placeholder="Buscar receta"
             style={{ border: 'none', outline: 'none', background: 'transparent', fontSize: 14, color: '#2B2724', flex: 1 }}
           />
         </div>
@@ -134,10 +136,20 @@ export default function ComponentesPage() {
         {filtered.length === 0 ? (
           <EmptyState onAdd={() => setEditing('new')} hasAny={components.length > 0} />
         ) : (
-          filtered.map((c) => <ComponentRow key={c.id} component={c} onClick={() => setEditing(c)} />)
+          filtered.map((c) => <ComponentRow key={c.id} component={c} onClick={() => setViewing(c)} />)
         )}
       </div>
 
+      {viewing && !editing && (
+        <RecipeDetailSheet
+          component={viewing}
+          onEdit={() => {
+            setEditing(viewing);
+            setViewing(null);
+          }}
+          onClose={() => setViewing(null)}
+        />
+      )}
       {editing && (
         <ComponentAiSheet
           existing={editing === 'new' ? undefined : editing}

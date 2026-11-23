@@ -3,7 +3,6 @@
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { inventoryRepo } from '@/data/repositories/inventory-repo';
 import { shoppingListRepo } from '@/data/repositories/shopping-list-repo';
 import { assembledMealRepo } from '@/data/repositories/assembled-meal-repo';
@@ -13,15 +12,17 @@ import { todayDate, toDateKey } from '@/domain/date';
 import { SLOT_LABELS, ALL_SLOTS } from '@/domain/meal-slot';
 import { daysUntilExpiry, formatExpiryLabel } from '@/domain/inventory';
 import { urgentShoppingItemsFromComponents } from '@/domain/shopping-list';
+import type { MealSlot } from '@/domain/meal-slot';
+import { MealDetailSheet } from '@/components/meal-detail-sheet';
 
 export default function HoyPage() {
-  const router = useRouter();
   const inventory = useLiveQuery(() => inventoryRepo.list(), [], []);
   const shoppingItems = useLiveQuery(() => shoppingListRepo.list(), [], []);
   const meals = useLiveQuery(() => assembledMealRepo.list(), [], []);
   const components = useLiveQuery(() => componentRepo.list(), [], []);
   const batches = useLiveQuery(() => componentBatchRepo.list(), [], []);
   const [today] = useState(() => todayDate());
+  const [openSlot, setOpenSlot] = useState<MealSlot | null>(null);
 
   const componentMap = useMemo(() => new Map(components.map((c) => [c.id, c])), [components]);
   const todayMeals = useMemo(() => meals.filter((m) => m.date === today), [meals, today]);
@@ -81,6 +82,18 @@ export default function HoyPage() {
             Hoy
           </h1>
         </div>
+        <div style={{ display: 'flex', gap: 8 }}>
+        <Link
+          href="/metas"
+          aria-label="Metas"
+          style={{ width: 44, height: 44, borderRadius: 999, border: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
+        >
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="12" r="10" />
+            <circle cx="12" cy="12" r="6" />
+            <circle cx="12" cy="12" r="2" />
+          </svg>
+        </Link>
         <Link
           href="/avisos"
           aria-label="Avisos"
@@ -100,6 +113,7 @@ export default function HoyPage() {
             <path d="M13.73 21a2 2 0 0 1-3.46 0" />
           </svg>
         </Link>
+        </div>
       </div>
 
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '16px 24px 24px', display: 'flex', flexDirection: 'column' }}>
@@ -193,7 +207,7 @@ export default function HoyPage() {
             return (
               <button
                 key={slot}
-                onClick={() => router.push('/armar')}
+                onClick={() => setOpenSlot(slot)}
                 style={{
                   textAlign: 'left',
                   display: 'block',
@@ -233,6 +247,15 @@ export default function HoyPage() {
           Armar el día
         </Link>
       </div>
+      {openSlot && (
+        <MealDetailSheet
+          meal={todayMeals.find((m) => m.slot === openSlot)}
+          date={today}
+          slot={openSlot}
+          componentMap={componentMap}
+          onClose={() => setOpenSlot(null)}
+        />
+      )}
     </div>
   );
 }

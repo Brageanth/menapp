@@ -27,13 +27,14 @@ const TABS = [
     ),
   },
   {
-    href: '/despensa',
-    label: 'Despensa',
+    href: '/componentes',
+    label: 'Recetas',
     icon: (active: boolean) => (
       <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke={active ? '#2B2724' : '#766F64'} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="2" y="3" width="20" height="5" rx="1" />
-        <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" />
-        <path d="M10 12h4" />
+        <rect x="3" y="3" width="7" height="7" rx="1.2" />
+        <rect x="14" y="3" width="7" height="7" rx="1.2" />
+        <rect x="3" y="14" width="7" height="7" rx="1.2" />
+        <rect x="14" y="14" width="7" height="7" rx="1.2" />
       </svg>
     ),
   },
@@ -48,25 +49,13 @@ const TABS = [
     ),
   },
   {
-    href: '/componentes',
-    label: 'Componentes',
+    href: '/despensa',
+    label: 'Despensa',
     icon: (active: boolean) => (
       <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke={active ? '#2B2724' : '#766F64'} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="3" y="3" width="7" height="7" rx="1.2" />
-        <rect x="14" y="3" width="7" height="7" rx="1.2" />
-        <rect x="3" y="14" width="7" height="7" rx="1.2" />
-        <rect x="14" y="14" width="7" height="7" rx="1.2" />
-      </svg>
-    ),
-  },
-  {
-    href: '/metas',
-    label: 'Metas',
-    icon: (active: boolean) => (
-      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke={active ? '#2B2724' : '#766F64'} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="12" cy="12" r="10" />
-        <circle cx="12" cy="12" r="6" />
-        <circle cx="12" cy="12" r="2" />
+        <rect x="2" y="3" width="20" height="5" rx="1" />
+        <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" />
+        <path d="M10 12h4" />
       </svg>
     ),
   },
