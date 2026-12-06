@@ -1,0 +1,69 @@
+interface SuggestionPromptInput {
+  roleLabel: string;
+  /** Fragmento ya formateado (con espacio inicial) o vacío. */
+  mealContext: string;
+  /** Tipo de preparación sorteado en código para forzar variedad; null = libre. */
+  style: string | null;
+}
+
+/**
+ * Prompt corto y natural a propósito. No lista los nombres existentes: el modelo se ancla en lo que lee
+ * y repite el patrón; los repetidos se descartan en código con `isDuplicateName`.
+ */
+export function buildSuggestionPrompt({ roleLabel, mealContext, style }: SuggestionPromptInput): string {
+  const styleHint = style ? `, estilo ${style}` : '';
+  return `Estoy en Colombia. Dame una idea simple y rica de "${roleLabel}"${mealContext}${styleHint}, algo que se combine con otras cosas en un plato.
+Si lo único que tiene sentido es un plato completo (base y proteína juntas), marcá "isCompleteDish": true.
+"shoppingName": si el nombre no es lo que se compra en el súper, el producto crudo en singular (ej. "huevo frito" → "huevo"); null si ya se compra con ese nombre.
+Macros realistas (por 100g, o por unidad si se cuenta por piezas), porción típica con mínimo/máximo y paso de ajuste (ej. 10g).`;
+}
+
+/** Estilos por rol. Sin entrada = sin restricción. */
+const PREPARATION_STYLES: Record<string, readonly string[]> = {
+  verdura: [
+    'ensalada',
+    'al vapor',
+    'asada al horno',
+    'crema o sopa',
+    'cruda con limón',
+    'salteada',
+    'en puré',
+    'guisada',
+    'gratinada',
+    'encurtida',
+    'rellena',
+    'en tortilla',
+  ],
+};
+
+export function pickPreparationStyle(role: string, rng: () => number = Math.random): string | null {
+  const styles = PREPARATION_STYLES[role];
+  if (!styles) return null;
+  return styles[Math.min(styles.length - 1, Math.floor(rng() * styles.length))];
+}
+
+const STOPWORDS = new Set(['de', 'del', 'la', 'el', 'los', 'las', 'en', 'con', 'y', 'a', 'al']);
+
+/** Tokens comparables: sin acentos ni plural, y SIN quitar la preparación (asada ≠ guisada). */
+function nameTokens(name: string): Set<string> {
+  return new Set(
+    name
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .split(/[^a-z]+/)
+      .filter((t) => t && !STOPWORDS.has(t))
+      .map((t) => (t.length > 3 && t.endsWith('s') ? t.slice(0, -1) : t)),
+  );
+}
+
+const isSubset = (a: Set<string>, b: Set<string>) => [...a].every((t) => b.has(t));
+
+/** ¿Ya existe uno igual, o que contiene al otro (mismo ingrediente y preparación)? */
+export function isDuplicateName(name: string, existingNames: string[]): boolean {
+  const tokens = nameTokens(name);
+  return existingNames.some((e) => {
+    const other = nameTokens(e);
+    return isSubset(tokens, other) || isSubset(other, tokens);
+  });
+}
