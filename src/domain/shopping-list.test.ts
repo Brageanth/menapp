@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createComponent, type NewComponentInput } from './component';
-import { createAssembledMeal, setEntry, registerFreeMeal } from './meal-assembly';
+import { createAssembledMeal, setEntry } from './meal-assembly';
 import { createBatch } from './component-batch';
 import {
   deriveShoppingListFromComponents,
@@ -22,7 +22,6 @@ function baseInput(overrides: Partial<NewComponentInput> = {}): NewComponentInpu
     weightState: 'crudo',
     macrosBasis: 'per100g',
     macros: { kcal: 165, protein: 31, carbs: 0, fat: 3.6 },
-    isTreat: false,
     ...overrides,
   };
 }
@@ -73,11 +72,6 @@ describe('deriveShoppingListFromComponents', () => {
     expect(result).toEqual([{ name: 'arroz crudo', quantity: 500, unit: 'g', category: 'despensa' }]);
   });
 
-  it('ignora comidas libres', () => {
-    const meal = registerFreeMeal('m1', '2026-10-12', 'A', 'Afuera', { kcal: 500, protein: 20, carbs: 50, fat: 15 });
-    const result = deriveShoppingListFromComponents([meal], [pollo], [], [], new Date('2026-10-12'));
-    expect(result).toEqual([]);
-  });
 });
 
 describe('urgentShoppingItemsFromComponents', () => {

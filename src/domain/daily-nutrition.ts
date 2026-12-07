@@ -18,7 +18,7 @@ export function dailyNutritionFromMeals(mealsToday: AssembledMeal[], components:
 
   for (const slot of ALL_SLOTS) {
     const meal = mealsToday.find((m) => m.slot === slot);
-    const hasContent = meal ? (meal.isFreeMeal ? true : meal.entries.length > 0) : false;
+    const hasContent = meal ? meal.entries.length > 0 : false;
     if (!meal || !hasContent) {
       totals.slotsWithoutData += 1;
       continue;

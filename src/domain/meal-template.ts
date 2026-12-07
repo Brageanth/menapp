@@ -31,7 +31,7 @@ export const DEFAULT_TEMPLATES: Record<MealSlot, Omit<MealTemplate, 'id' | 'upda
       { id: 'd-proteina', role: 'proteina', required: true, order: 0 },
       { id: 'd-base', role: 'base', required: true, order: 1 },
       { id: 'd-fruta', role: 'fruta', required: false, order: 2 },
-      { id: 'd-bebida', role: 'bebida', required: false, order: 3 },
+      { id: 'd-bebida', role: 'bebida', required: true, order: 3 },
     ],
   },
   M: {

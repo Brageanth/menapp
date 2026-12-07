@@ -28,7 +28,7 @@ export function MealDetailSheet({
   useLockBodyScroll(onClose);
 
   const entries = meal?.entries ?? [];
-  const macros = meal && !meal.isFreeMeal ? mealMacros(meal, Array.from(componentMap.values())) : null;
+  const macros = meal ? mealMacros(meal, Array.from(componentMap.values())) : null;
   const armarHref = `/armar?date=${date}&slot=${slot}`;
 
   return (
@@ -51,11 +51,9 @@ export function MealDetailSheet({
             )}
           </div>
 
-          {meal?.isFreeMeal && <p style={{ fontSize: 15 }}>{meal.freeMealDescription ?? 'Comida libre'}</p>}
+          {entries.length === 0 && <p style={{ fontSize: 14, color: '#766F64' }}>Sin asignar todavía.</p>}
 
-          {!meal?.isFreeMeal && entries.length === 0 && <p style={{ fontSize: 14, color: '#766F64' }}>Sin asignar todavía.</p>}
-
-          {!meal?.isFreeMeal && (
+          {(
             <div style={{ display: 'flex', flexDirection: 'column' }}>
               {entries.map((e) => {
                 const c = componentMap.get(e.componentId);
@@ -82,7 +80,7 @@ export function MealDetailSheet({
 
           <div style={{ display: 'flex', gap: 10 }}>
             <Link href={armarHref} className="press" style={{ flex: 1, textAlign: 'center', padding: 14, borderRadius: 10, border: '1px solid #2B2724', color: '#2B2724', fontWeight: 600, fontSize: 14.5 }}>
-              {entries.length === 0 && !meal?.isFreeMeal ? 'Armar' : 'Editar comida'}
+              {entries.length === 0 ? 'Armar' : 'Editar comida'}
             </Link>
             <button className="press" onClick={onClose} style={{ flex: 1, padding: 14, borderRadius: 10, border: '1px solid #2B2724', background: '#2B2724', color: '#FAF8F4', fontWeight: 600, fontSize: 14.5 }}>
               Cerrar

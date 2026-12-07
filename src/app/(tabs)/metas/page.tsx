@@ -36,19 +36,15 @@ function emptyProfile(personLabel: PersonLabel): Profile {
     proteinTarget: null,
     carbsTarget: null,
     fatTarget: null,
-    treatBudgetKcal: null,
-    treatBudgetPeriod: 'weekly',
   };
 }
 
-function toDraft(profile: Profile): Record<'kcal' | 'protein' | 'carbs' | 'fat' | 'treatBudgetKcal', string> & { treatBudgetPeriod: 'daily' | 'weekly' } {
+function toDraft(profile: Profile): Record<'kcal' | 'protein' | 'carbs' | 'fat', string> {
   return {
     kcal: profile.kcalTarget?.toString() ?? '',
     protein: profile.proteinTarget?.toString() ?? '',
     carbs: profile.carbsTarget?.toString() ?? '',
     fat: profile.fatTarget?.toString() ?? '',
-    treatBudgetKcal: profile.treatBudgetKcal?.toString() ?? '',
-    treatBudgetPeriod: profile.treatBudgetPeriod ?? 'weekly',
   };
 }
 
@@ -112,7 +108,7 @@ export default function MetasPage() {
   const todayRecipeNames = useMemo(() => {
     const componentMap = new Map(components.map((c) => [c.id, c.name]));
     return todaysMeals.flatMap((m) =>
-      m.isFreeMeal ? (m.freeMealDescription ? [m.freeMealDescription] : []) : m.entries.map((e) => componentMap.get(e.componentId)).filter((n): n is string => !!n)
+      m.entries.map((e) => componentMap.get(e.componentId)).filter((n): n is string => !!n)
     );
   }, [todaysMeals, components]);
 
@@ -185,8 +181,6 @@ export default function MetasPage() {
       proteinTarget: draft.protein ? Number(draft.protein) : null,
       carbsTarget: draft.carbs ? Number(draft.carbs) : null,
       fatTarget: draft.fat ? Number(draft.fat) : null,
-      treatBudgetKcal: draft.treatBudgetKcal ? Number(draft.treatBudgetKcal) : null,
-      treatBudgetPeriod: draft.treatBudgetPeriod,
     };
     await profileRepo.update(next);
     setProfiles((prev) => ({ ...prev, [person]: next }));

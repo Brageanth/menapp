@@ -67,7 +67,7 @@ function candidateQuantities(c: Component): number[] {
  * todas las porciones válidas y quedarse con la de menor costo, repetir hasta que nada mejore. El costo
  * suma el error relativo de kcal/proteína/carbs/grasa más un término que penaliza alejarse de la porción
  * típica — así se cumple la meta repartiendo el ajuste en varios componentes en vez de inflar uno.
- * Nunca toca entradas con candado ni gustos (`isTreat`); esas cuentan como macros fijos.
+ * Nunca toca entradas con candado; esas cuentan como macros fijos.
  */
 export function sizeMeals({ meals, components, target, fixed = ZERO }: SizeInput): SizeResult {
   const byId = new Map(components.map((c) => [c.id, c]));
@@ -78,7 +78,7 @@ export function sizeMeals({ meals, components, target, fixed = ZERO }: SizeInput
   for (const entry of next.flat()) {
     const component = byId.get(entry.componentId);
     if (!component) continue;
-    if (entry.locked || component.isTreat) {
+    if (entry.locked) {
       const m = macrosForQuantity(component, entry.quantity);
       fixedTotals.kcal += m.kcal;
       fixedTotals.protein += m.protein;

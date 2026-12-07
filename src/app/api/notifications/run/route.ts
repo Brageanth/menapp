@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import webpush from 'web-push';
 import { buildDailyNotifications, defaultNotificationSettings, type NotificationSettings } from '@/domain/notification';
+import { FEATURES } from '@/lib/feature-flags';
 import type { InventoryItem } from '@/domain/inventory';
 import type { ShoppingListItem } from '@/domain/shopping-list';
 
@@ -78,7 +79,7 @@ export async function GET(req: Request) {
 
   const candidates = buildDailyNotifications(
     settings,
-    (inventoryRows ?? []).map(inventoryFromRow),
+    FEATURES.pantry ? (inventoryRows ?? []).map(inventoryFromRow) : [],
     (shoppingRows ?? []).map(shoppingFromRow),
     now
   );

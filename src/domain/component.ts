@@ -68,7 +68,6 @@ export interface Component {
   weightState: WeightState;
   macrosBasis: MacrosBasis;
   macros: Macros;
-  isTreat: boolean;
   /** Comidas donde este componente tiene sentido (ej. huevo→D/O, no C) — undefined = cualquier comida. */
   typicalSlots?: MealSlot[];
   flavorProfile?: string[];
@@ -85,6 +84,13 @@ export interface Component {
   shoppingName?: string;
   /** Solo si origin === 'preparado'. */
   ingredients?: Ingredient[];
+  /**
+   * Cantidad (en `unit`) que rinden los `ingredients` tal como están escritos. undefined = la porción
+   * típica. Solo difiere cuando un ingrediente es indivisible (ej. 1 huevo entero para media porción).
+   */
+  recipeBase?: number;
+  /** Aviso de la receta (ej. "Esta comida lleva solo 1; el resto se guarda para después"). */
+  recipeNote?: string;
   steps?: string[];
   /** Plato fuerte completo (ej. lasaña) — cubre varios roles sin descomponerse. */
   isCompleteDish?: boolean;

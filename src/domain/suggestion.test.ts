@@ -16,7 +16,6 @@ function baseInput(overrides: Partial<NewComponentInput> = {}): NewComponentInpu
     weightState: 'cocido',
     macrosBasis: 'per100g',
     macros: { kcal: 165, protein: 31, carbs: 0, fat: 3.6 },
-    isTreat: false,
     ...overrides,
   };
 }
@@ -114,13 +113,6 @@ describe('recentlyUsedComponentIds', () => {
     let meal = createAssembledMeal('m1', '2026-10-12', 'A');
     meal = setEntry(meal, 'pollo', 150);
     const ids = recentlyUsedComponentIds([meal], '2026-10-12', 3, 'm1');
-    expect(ids.has('pollo')).toBe(false);
-  });
-
-  it('ignora comidas libres', () => {
-    const meal = createAssembledMeal('m1', '2026-10-11', 'A');
-    const withFree = { ...meal, isFreeMeal: true, entries: [{ componentId: 'pollo', quantity: 1, locked: false }] };
-    const ids = recentlyUsedComponentIds([withFree], '2026-10-12', 3);
     expect(ids.has('pollo')).toBe(false);
   });
 });

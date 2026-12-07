@@ -20,6 +20,8 @@ function normalizeAiOutput(raw: Record<string, unknown>): NewComponentInput {
     batchable: nullToUndefined(raw.batchable as NewComponentInput['batchable']),
     shoppingName: nullToUndefined(raw.shoppingName as NewComponentInput['shoppingName']),
     ingredients: nullToUndefined(raw.ingredients as NewComponentInput['ingredients']),
+    recipeBase: nullToUndefined(raw.recipeBase as NewComponentInput['recipeBase']),
+    recipeNote: nullToUndefined(raw.recipeNote as NewComponentInput['recipeNote']),
     steps: nullToUndefined(raw.steps as NewComponentInput['steps']),
     isCompleteDish: nullToUndefined(raw.isCompleteDish as NewComponentInput['isCompleteDish']),
     notes: nullToUndefined(raw.notes as NewComponentInput['notes']),

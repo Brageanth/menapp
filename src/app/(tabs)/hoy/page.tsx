@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import Link from 'next/link';
+import { FEATURES } from '@/lib/feature-flags';
 import { inventoryRepo } from '@/data/repositories/inventory-repo';
 import { shoppingListRepo } from '@/data/repositories/shopping-list-repo';
 import { assembledMealRepo } from '@/data/repositories/assembled-meal-repo';
@@ -49,6 +50,7 @@ export default function HoyPage() {
   }, [shoppingItems, meals, components, batches, today, tomorrow]);
 
   const expiringAlert = useMemo(() => {
+    if (!FEATURES.pantry) return null;
     const now = new Date();
     const soon = inventory
       .map((item) => ({ item, days: daysUntilExpiry(item, now) }))
@@ -200,9 +202,7 @@ export default function HoyPage() {
           {ALL_SLOTS.map((slot, i) => {
             const meal = todayMeals.find((m) => m.slot === slot);
             const summary = meal
-              ? meal.isFreeMeal
-                ? meal.freeMealDescription ?? 'Comida libre'
-                : meal.entries.map((e) => componentMap.get(e.componentId)?.name).filter(Boolean).join(' + ')
+              ? meal.entries.map((e) => componentMap.get(e.componentId)?.name).filter(Boolean).join(' + ')
               : null;
             return (
               <button

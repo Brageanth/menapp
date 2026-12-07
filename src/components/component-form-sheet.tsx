@@ -118,12 +118,14 @@ export function ComponentFormSheet({
       weightState,
       macrosBasis,
       macros: { kcal: Number(kcal) || 0, protein: Number(protein) || 0, carbs: Number(carbs) || 0, fat: Number(fat) || 0 },
-      isTreat: false,
       favorite,
       batchable: origin === 'preparado' ? batchable : undefined,
       cookedShelfLifeDays: cookedShelfLifeDays ? Number(cookedShelfLifeDays) : undefined,
       notes: notes.trim() || undefined,
       ingredients: origin === 'preparado' ? parseIngredients() : undefined,
+      // El formulario no los edita: se conservan para no perder la normalización de la receta.
+      recipeBase: origin === 'preparado' ? base?.recipeBase : undefined,
+      recipeNote: origin === 'preparado' ? base?.recipeNote : undefined,
       // "" (no undefined) cuando se vació un nombre que ya existía, para que el borrado también se sincronice.
       shoppingName: origin === 'simple' && shoppingName.trim() ? shoppingName.trim() : base?.shoppingName ? '' : undefined,
       steps: origin === 'preparado' ? stepsText.split('\n').map((s) => s.trim()).filter(Boolean) : undefined,

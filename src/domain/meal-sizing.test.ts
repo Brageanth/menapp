@@ -12,7 +12,6 @@ function input(overrides: Partial<NewComponentInput> = {}): NewComponentInput {
     weightState: 'cocido',
     macrosBasis: 'per100g',
     macros: { kcal: 165, protein: 31, carbs: 0, fat: 3.6 },
-    isTreat: false,
     ...overrides,
   };
 }
@@ -28,7 +27,7 @@ const brocoli = createComponent(
 );
 const helado = createComponent(
   'helado',
-  input({ name: 'Helado', roles: ['postre'], isTreat: true, macros: { kcal: 200, protein: 3, carbs: 24, fat: 10 }, portion: { typical: 100, min: 50, max: 150, step: 10 } })
+  input({ name: 'Helado', roles: ['postre'], macros: { kcal: 200, protein: 3, carbs: 24, fat: 10 }, portion: { typical: 100, min: 50, max: 150, step: 10 } })
 );
 const perro = createComponent(
   'perro',
@@ -70,9 +69,9 @@ describe('sizeMeals', () => {
     expect(result.atLimit).toContain('arroz');
   });
 
-  it('nunca toca gustos ni entradas con candado, pero los cuenta como macros fijos', () => {
+  it('nunca toca entradas con candado, pero las cuenta como macros fijos', () => {
     const meals = [[
-      { componentId: 'helado', quantity: 100, locked: false },
+      { componentId: 'helado', quantity: 100, locked: true },
       { componentId: 'pollo', quantity: 150, locked: true },
       { componentId: 'arroz', quantity: 150, locked: false },
     ]];

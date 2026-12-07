@@ -54,7 +54,6 @@ export default function SemanaPage() {
 
   function summaryFor(meal: AssembledMeal | undefined): string | null {
     if (!meal) return null;
-    if (meal.isFreeMeal) return meal.freeMealDescription ?? 'Comida libre';
     if (meal.entries.length === 0) return null;
     return meal.entries.map((e) => componentMap.get(e.componentId)?.name).filter(Boolean).join(' + ');
   }

@@ -22,7 +22,6 @@ function baseInput(overrides: Partial<NewComponentInput> = {}): NewComponentInpu
     weightState: 'cocido',
     macrosBasis: 'per100g',
     macros: { kcal: 130, protein: 2.7, carbs: 28, fat: 0.3 },
-    isTreat: false,
     batchable: true,
     cookedShelfLifeDays: 4,
     ingredients: [{ name: 'arroz crudo', quantity: 500, unit: 'g' }],

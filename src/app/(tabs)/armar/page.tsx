@@ -30,7 +30,6 @@ import {
   copyMeal,
   createAssembledMeal,
   mealMacros,
-  registerFreeMeal,
   removeEntry,
   setEntry,
   toggleLock,
@@ -44,7 +43,6 @@ import { DEFAULT_MACRO_GOAL } from '@/domain/macro-goal';
 import type { Profile } from '@/domain/profile';
 
 const ComponentPickerSheet = dynamic(() => import('@/components/component-picker-sheet').then((m) => m.ComponentPickerSheet));
-const FreeMealSheet = dynamic(() => import('@/components/free-meal-sheet').then((m) => m.FreeMealSheet));
 const TemplateEditSheet = dynamic(() => import('@/components/template-edit-sheet').then((m) => m.TemplateEditSheet));
 const SuggestionSheet = dynamic(() => import('@/components/suggestion-sheet').then((m) => m.SuggestionSheet));
 const GenerateWeekSheet = dynamic(() => import('@/components/generate-week-sheet').then((m) => m.GenerateWeekSheet));
@@ -90,7 +88,6 @@ function ArmarPageContent() {
   const [meals, setMeals] = useState<AssembledMeal[]>([]);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [pickerRole, setPickerRole] = useState<RoleId | null | 'open'>(null);
-  const [showFreeMeal, setShowFreeMeal] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState(false);
   const [savedPlates, setSavedPlates] = useState<SavedPlate[]>([]);
   const [showPlates, setShowPlates] = useState(false);
@@ -242,11 +239,6 @@ function ArmarPageContent() {
 
   function handleQuantity(entry: MealComponentEntry, quantity: number) {
     persist(setEntry(meal, entry.componentId, quantity, entry.locked));
-  }
-
-  function handleFreeMeal(description: string, estimatedMacros: Macros) {
-    persist(registerFreeMeal(meal.id, date, slot, description, estimatedMacros));
-    setShowFreeMeal(false);
   }
 
   async function handleSaveTemplate(slots: TemplateSlot[]) {
@@ -420,7 +412,7 @@ function ArmarPageContent() {
 
     const today = todayDate();
     const affected = meals.filter(
-      (m) => m.date >= today && !m.isFreeMeal && m.entries.some((e) => e.componentId === componentId)
+      (m) => m.date >= today && m.entries.some((e) => e.componentId === componentId)
     );
 
     for (const m of affected) {
@@ -510,7 +502,6 @@ function ArmarPageContent() {
         weightState: 'cocido' as const,
         macrosBasis: s.macrosBasis,
         macros: s.macros,
-        isTreat: false,
         isCompleteDish: !!s.isCompleteDish,
         ...(s.shoppingName ? { shoppingName: s.shoppingName as string } : {}),
       };
@@ -587,7 +578,6 @@ function ArmarPageContent() {
     { label: 'Agregar un componente', onClick: () => setPickerRole('open') },
     { label: 'Platos guardados', hint: 'Usar o guardar esta comida como plato', onClick: () => setShowPlates(true) },
     ...(hasEntries ? [{ label: 'Copiar a otro día', onClick: () => setShowCopy(true) }] : []),
-    { label: 'Comí fuera / comida libre', onClick: () => setShowFreeMeal(true) },
     { label: `Editar plantilla de ${SLOT_LABELS[slot].toLowerCase()}`, onClick: () => setEditingTemplate(true) },
     { label: 'Lotes preparados', href: '/lotes' },
   ];
@@ -661,15 +651,7 @@ function ArmarPageContent() {
       </div>
 
       <div style={{ flex: 1, padding: '4px 24px 24px', display: 'flex', flexDirection: 'column' }}>
-        {meal.isFreeMeal ? (
-          <div style={{ border: '1px solid #E3DED3', borderRadius: 10, padding: 16, display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <span style={{ fontSize: 13, color: '#766F64' }}>Comida libre</span>
-            <span style={{ fontSize: 16, fontWeight: 600, color: '#2B2724' }}>{meal.freeMealDescription}</span>
-            <button onClick={() => persist(createAssembledMeal(meal.id, date, slot))} style={{ alignSelf: 'flex-start', fontSize: 13, color: '#A8412B', background: 'none', border: 'none', padding: '8px 0 0' }}>
-              Quitar y armar con componentes
-            </button>
-          </div>
-        ) : (
+        {(
           <>
             <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', paddingBottom: 4 }}>
               <h2 style={{ fontSize: 22 }}>{SLOT_LABELS[slot]}</h2>
@@ -708,7 +690,7 @@ function ArmarPageContent() {
         )}
       </div>
 
-      {!meal.isFreeMeal && (
+      {(
         <div
           style={{
             position: 'sticky',
@@ -777,7 +759,6 @@ function ArmarPageContent() {
           onClose={() => setPickerRole(null)}
         />
       )}
-      {showFreeMeal && <FreeMealSheet onSave={handleFreeMeal} onClose={() => setShowFreeMeal(false)} />}
       {editingTemplate && <TemplateEditSheet template={template} onSave={handleSaveTemplate} onClose={() => setEditingTemplate(false)} />}
       {suggesting && <SuggestionSheet suggestions={suggestions} onPick={handlePickSuggestion} onClose={() => setSuggesting(null)} />}
       {showGenerateWeek && (

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import Link from 'next/link';
 import { notificationSettingsRepo } from '@/data/repositories/notification-settings-repo';
+import { FEATURES } from '@/lib/feature-flags';
 import { inventoryRepo } from '@/data/repositories/inventory-repo';
 import { shoppingListRepo } from '@/data/repositories/shopping-list-repo';
 import { assembledMealRepo } from '@/data/repositories/assembled-meal-repo';
@@ -84,7 +85,7 @@ export default function AvisosPage() {
   }, [shoppingList, meals, components, batches, now]);
 
   const expiringItems = useMemo(() => {
-    if (!settings.notifyExpiring) return [];
+    if (!FEATURES.pantry || !settings.notifyExpiring) return [];
     return inventory.filter((item) => {
       const days = daysUntilExpiry(item, now);
       return days !== null && days >= 0 && days <= settings.expiringMarginDays;
@@ -92,7 +93,7 @@ export default function AvisosPage() {
   }, [inventory, now, settings.notifyExpiring, settings.expiringMarginDays]);
 
   const lowStockItems = useMemo(() => {
-    if (!settings.notifyLowStock) return [];
+    if (!FEATURES.pantry || !settings.notifyLowStock) return [];
     return inventory.filter((item) => isLowStock(item, settings.lowStockThreshold));
   }, [inventory, settings.notifyLowStock, settings.lowStockThreshold]);
 
@@ -241,46 +242,50 @@ export default function AvisosPage() {
       <form onSubmit={handleSave} className="flex flex-col gap-4">
         <h3 className="font-serif text-[17px]">Cuándo avisarte</h3>
 
-        <ToggleRow
-          label="Por vencer"
-          description="Si algo va a vencer pronto"
-          checked={settings.notifyExpiring}
-          onChange={(v) => updateField('notifyExpiring', v)}
-        >
-          <label className="flex items-center gap-2 text-[13px] text-muted">
-            Avisar con
-            <input
-              type="number"
-              min={0}
-              step={1}
-              value={settings.expiringMarginDays}
-              onChange={(e) => updateField('expiringMarginDays', Number(e.target.value))}
-              className="w-[60px] p-[8px_10px] rounded-lg border border-foreground text-base bg-transparent text-foreground"
-            />
-            días de margen
-          </label>
-        </ToggleRow>
+        {FEATURES.pantry && (
+          <>
+            <ToggleRow
+              label="Por vencer"
+              description="Si algo va a vencer pronto"
+              checked={settings.notifyExpiring}
+              onChange={(v) => updateField('notifyExpiring', v)}
+            >
+              <label className="flex items-center gap-2 text-[13px] text-muted">
+                Avisar con
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={settings.expiringMarginDays}
+                  onChange={(e) => updateField('expiringMarginDays', Number(e.target.value))}
+                  className="w-[60px] p-[8px_10px] rounded-lg border border-foreground text-base bg-transparent text-foreground"
+                />
+                días de margen
+              </label>
+            </ToggleRow>
 
-        <ToggleRow
-          label="Bajo stock"
-          description="Si algo se está acabando"
-          checked={settings.notifyLowStock}
-          onChange={(v) => updateField('notifyLowStock', v)}
-        >
-          <label className="flex items-center gap-2 text-[13px] text-muted">
-            Avisar cuando quede
-            <input
-              type="number"
-              min={0}
-              step="any"
-              inputMode="decimal"
-              value={settings.lowStockThreshold}
-              onChange={(e) => updateField('lowStockThreshold', Number(e.target.value))}
-              className="w-[60px] p-[8px_10px] rounded-lg border border-foreground text-base bg-transparent text-foreground"
-            />
-            o menos
-          </label>
-        </ToggleRow>
+            <ToggleRow
+              label="Bajo stock"
+              description="Si algo se está acabando"
+              checked={settings.notifyLowStock}
+              onChange={(v) => updateField('notifyLowStock', v)}
+            >
+              <label className="flex items-center gap-2 text-[13px] text-muted">
+                Avisar cuando quede
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  inputMode="decimal"
+                  value={settings.lowStockThreshold}
+                  onChange={(e) => updateField('lowStockThreshold', Number(e.target.value))}
+                  className="w-[60px] p-[8px_10px] rounded-lg border border-foreground text-base bg-transparent text-foreground"
+                />
+                o menos
+              </label>
+            </ToggleRow>
+          </>
+        )}
 
         <ToggleRow
           label="Comprar hoy"

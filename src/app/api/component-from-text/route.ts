@@ -18,7 +18,6 @@ const componentInputSchema = z.object({
   weightState: z.enum(['crudo', 'cocido']),
   macrosBasis: z.enum(['per100g', 'perUnit']),
   macros: z.object({ kcal: z.number(), protein: z.number(), carbs: z.number(), fat: z.number() }),
-  isTreat: z.boolean(),
   typicalSlots: z.array(mealSlotSchema).nullable(),
   flavorProfile: z.array(z.string()).nullable(),
   temperature: z.enum(['frio', 'caliente', 'ambiente']).nullable(),
@@ -27,6 +26,8 @@ const componentInputSchema = z.object({
   batchable: z.boolean().nullable(),
   shoppingName: z.string().nullable(),
   ingredients: z.array(z.object({ name: z.string(), quantity: z.number(), unit: z.string() })).nullable(),
+  recipeBase: z.number().nullable(),
+  recipeNote: z.string().nullable(),
   steps: z.array(z.string()).nullable(),
   isCompleteDish: z.boolean().nullable(),
   favorite: z.boolean(),
@@ -40,11 +41,13 @@ const OUTPUT_CONTRACT = `Reglas para completar el JSON:
 - "weightState": "crudo" salvo que se indique que ya está cocido.
 - "macrosBasis": "per100g" salvo que el alimento se mida naturalmente por unidad (ej. un huevo, una fruta entera), en ese caso "perUnit".
 - Regla de coherencia OBLIGATORIA entre "macrosBasis", "unit" y "portion": si "macrosBasis" es "per100g", "unit" tiene que ser un peso o volumen real (g, ml) y la porción (typical/min/max) tiene que ser una cantidad de ese peso/volumen (normalmente ≥20) — nunca un conteo chico como 1-2. Si "macrosBasis" es "perUnit", "unit" tiene que nombrar la unidad contable (unidad, huevo, taza, rebanada...) y la porción es un conteo de esas unidades (típicamente 1-6) — y los macros son los de 1 unidad completa, no de 100g.
-- "isTreat": true solo si es evidentemente un gusto/golosina. "favorite": false por defecto.
+- "favorite": false por defecto.
 - "portion": inferí un valor típico realista en la unidad elegida, con un rango mínimo/máximo razonable y un paso de ajuste.
 - "macros": valores realistas y coherentes con la base elegida (per100g o perUnit).
 - "typicalSlots": usá sentido común culinario para decidir en qué comidas tiene sentido este componente, aunque la descripción no lo diga explícitamente — ej. un churrasco/milanesa/guiso no va en D (desayuno) ni M (media mañana); un huevo frito o una fruta sí pueden ir en varias. Usá valores de [D, M, A, O, C] (desayuno, media mañana, almuerzo, onces, cena). Devolvé null SOLO si el componente es realmente versátil para cualquier comida (ej. arroz blanco, una verdura de acompañamiento genérica) — null significa "sin restricción", no "no sé", así que para platos claramente atados a un momento del día siempre elegí los slots que correspondan.
 - "shoppingName": solo para origin "simple" cuyo nombre NO es lo que se compra en el súper: poné el producto crudo que hay que comprar, en singular y sin preparación (ej. "huevo frito" → "huevo", "pechuga a la plancha" → "pechuga de pollo", "arroz blanco" → "arroz"). Si lleva varios productos, separalos con coma (ej. "ensalada de lechuga y tomate" → "lechuga, tomate"). null si ya se compra con ese nombre (ej. "banano", "yogur griego") o si es "preparado" (esos se compran por sus ingredientes).
+- RECETAS NORMALIZADAS: "ingredients" y "steps" se escriben para UNA porción típica de UNA persona (la cantidad de "portion.typical"), nunca para una tanda grande. Las cantidades de "ingredients" tienen que ser coherentes con "macros": sumar las kcal/proteína/carbos/grasa de los ingredientes (con tablas nutricionales realistas) y repartirlas sobre "portion.typical" tiene que dar los "macros" declarados (tolerancia ~10%). Si no cuadran, corregí los macros o las cantidades — no los dejes inconsistentes. Los pasos no pueden mencionar cantidades distintas a las de "ingredients".
+- INGREDIENTE INDIVISIBLE (ej. huevo, diente de ajo, 1 lata): si para una porción típica haría falta una fracción de una unidad entera (medio huevo), escribí la receta para la unidad completa, poné en "recipeBase" la cantidad servida (en "unit") que rinde esa receta completa (ej. 2 si la receta entera rinde 2 unidades servidas) y en "recipeNote" una frase corta del estilo "Para esta comida solo se come X; el resto se guarda para después". En cualquier otro caso "recipeBase" y "recipeNote" son null.
 - Para "flavorProfile", "temperature", "effort", "cookedShelfLifeDays", "batchable", "ingredients", "steps", "isCompleteDish", "notes": devolvé null si no hay información clara para inferirlos (no inventes).`;
 
 function buildCreatePrompt(description: string): string {

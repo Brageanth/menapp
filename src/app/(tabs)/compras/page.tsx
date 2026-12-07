@@ -3,6 +3,7 @@
 import { useEffect, useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import Link from 'next/link';
+import { FEATURES } from '@/lib/feature-flags';
 import { inventoryRepo } from '@/data/repositories/inventory-repo';
 import { shoppingListRepo } from '@/data/repositories/shopping-list-repo';
 import { componentRepo } from '@/data/repositories/component-repo';
@@ -170,12 +171,14 @@ export default function ComprasPage() {
         );
       })}
 
-      <Link
-        href="/despensa/captura"
-        style={{ display: 'block', textAlign: 'center', padding: '13px', fontSize: 13.5, fontWeight: 600, marginTop: 8 }}
-      >
-        Ya compré, cargar la factura
-      </Link>
+      {FEATURES.pantry && (
+        <Link
+          href="/despensa/captura"
+          style={{ display: 'block', textAlign: 'center', padding: '13px', fontSize: 13.5, fontWeight: 600, marginTop: 8 }}
+        >
+          Ya compré, cargar la factura
+        </Link>
+      )}
     </div>
   );
 }

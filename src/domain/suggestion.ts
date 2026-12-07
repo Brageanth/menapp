@@ -167,7 +167,7 @@ export function recentlyUsedComponentIds(
   const ref = new Date(referenceDate + 'T00:00:00');
   const ids = new Set<string>();
   for (const meal of meals) {
-    if (meal.id === excludeMealId || meal.isFreeMeal) continue;
+    if (meal.id === excludeMealId) continue;
     const mealDate = new Date(meal.date + 'T00:00:00');
     const diffDays = Math.round((ref.getTime() - mealDate.getTime()) / (1000 * 60 * 60 * 24));
     if (diffDays > 0 && diffDays <= windowDays) {
@@ -186,7 +186,6 @@ export function recentUseCounts(meals: AssembledMeal[], referenceDate: string, h
   const ref = new Date(referenceDate + 'T00:00:00');
   const counts = new Map<string, number>();
   for (const meal of meals) {
-    if (meal.isFreeMeal) continue;
     const diffDays = Math.round((ref.getTime() - new Date(meal.date + 'T00:00:00').getTime()) / (1000 * 60 * 60 * 24));
     if (diffDays <= 0 || diffDays > horizonDays) continue;
     for (const entry of meal.entries) counts.set(entry.componentId, (counts.get(entry.componentId) ?? 0) + 1);

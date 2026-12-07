@@ -31,3 +31,10 @@ describe('missingRequiredRoles', () => {
     expect(missingRequiredRoles(t, ['proteina', 'base', 'verdura'])).toEqual([]);
   });
 });
+
+describe('desayuno por defecto', () => {
+  it('exige bebida', () => {
+    const slot = createDefaultTemplate('t', 'D').slots.find((s) => s.role === 'bebida');
+    expect(slot?.required).toBe(true);
+  });
+});

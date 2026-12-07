@@ -12,7 +12,6 @@ function baseInput(overrides: Partial<NewComponentInput> = {}): NewComponentInpu
     weightState: 'cocido',
     macrosBasis: 'per100g',
     macros: { kcal: 165, protein: 31, carbs: 0, fat: 3.6 },
-    isTreat: false,
     ...overrides,
   };
 }
@@ -51,6 +50,16 @@ describe('generateWeekPlan', () => {
     const [first] = generateWeekPlan(baseArgs());
     const roles = first.entries.map((e) => [pollo, atun, lentejas, arroz, brocoli].find((c) => c.id === e.componentId)?.roles[0]);
     expect(roles).toEqual(expect.arrayContaining(['proteina', 'base', 'verdura']));
+  });
+
+  it('no repite la proteína entre almuerzo y cena del mismo día', () => {
+    const result = generateWeekPlan({ ...baseArgs(), slots: ['A', 'C'] });
+    const proteinOf = (r: (typeof result)[number]) =>
+      r.entries.find((e) => [pollo, atun, lentejas].some((p) => p.id === e.componentId))?.componentId;
+    for (const date of ['2026-10-12', '2026-10-13', '2026-10-14']) {
+      const [lunch, dinner] = result.filter((r) => r.date === date);
+      expect(proteinOf(lunch)).not.toBe(proteinOf(dinner));
+    }
   });
 
   it('evita repetir la misma proteína en días consecutivos dentro de la ventana', () => {

@@ -38,6 +38,20 @@ export interface WeekPlanInput {
 /** Días hacia atrás que cuentan para preferir lo menos usado (una semana). */
 const USE_COUNT_HORIZON_DAYS = 7;
 
+/** Peso de un uso el mismo día: supera a un uso reciente de otro día, así almuerzo y cena no repiten aunque todo esté en la ventana. */
+const SAME_DAY_USE_WEIGHT = 10;
+
+function withSameDayCounts(counts: Map<string, number>, sameDayEntries: MealComponentEntry[]): Map<string, number> {
+  const merged = new Map(counts);
+  for (const e of sameDayEntries) merged.set(e.componentId, (merged.get(e.componentId) ?? 0) + SAME_DAY_USE_WEIGHT);
+  return merged;
+}
+
+/** La ventana de variedad solo mira días anteriores; lo ya elegido hoy en otras comidas también cuenta como usado. */
+function withSameDayIds(recentlyUsed: Set<string>, sameDayEntries: MealComponentEntry[]): Set<string> {
+  return new Set([...recentlyUsed, ...sameDayEntries.map((e) => e.componentId)]);
+}
+
 /**
  * E1/C5 a nivel semana: la versión "Generar menú" sobre componentes. Por cada día: (1) elige qué va en
  * cada comida con el motor de sugerencias, tratando lo ya generado como historial para no repetir
@@ -55,8 +69,8 @@ export function generateWeekPlan(input: WeekPlanInput): WeekPlanAssignment[] {
     for (const slot of slots) {
       const template = templates.find((t) => t.slot === slot) ?? createDefaultTemplate(`default-${slot}`, slot);
       const history = [...input.existingMeals, ...generatedSoFar];
-      const recentlyUsed = recentlyUsedComponentIds(history, date, varietyWindowDays);
-      const useCounts = recentUseCounts(history, date, USE_COUNT_HORIZON_DAYS);
+      const recentlyUsed = withSameDayIds(recentlyUsedComponentIds(history, date, varietyWindowDays), dayMeals.flat());
+      const useCounts = withSameDayCounts(recentUseCounts(history, date, USE_COUNT_HORIZON_DAYS), dayMeals.flat());
       const entries = completeMeal({
         template,
         slot,
@@ -88,8 +102,14 @@ export function generateWeekPlan(input: WeekPlanInput): WeekPlanAssignment[] {
             batches: input.batches,
             flavorPairs: input.flavorPairs,
             ratings: input.ratings,
-            recentlyUsedComponentIds: recentlyUsedComponentIds([...input.existingMeals, ...generatedSoFar], date, varietyWindowDays),
-            recentUseCounts: recentUseCounts([...input.existingMeals, ...generatedSoFar], date, USE_COUNT_HORIZON_DAYS),
+            recentlyUsedComponentIds: withSameDayIds(
+              recentlyUsedComponentIds([...input.existingMeals, ...generatedSoFar], date, varietyWindowDays),
+              dayMeals.flatMap((meal, j) => (j === i ? [] : meal))
+            ),
+            recentUseCounts: withSameDayCounts(
+              recentUseCounts([...input.existingMeals, ...generatedSoFar], date, USE_COUNT_HORIZON_DAYS),
+              dayMeals.flatMap((meal, j) => (j === i ? [] : meal))
+            ),
             alreadyInMeal: dayMeals[i].map((e) => e.componentId),
             remainingKcal: null,
             now,

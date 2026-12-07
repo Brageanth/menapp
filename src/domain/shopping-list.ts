@@ -88,7 +88,6 @@ export function deriveShoppingListFromComponents(
   }
 
   for (const meal of meals) {
-    if (meal.isFreeMeal) continue;
     for (const entry of meal.entries) {
       const component = componentMap.get(entry.componentId);
       if (!component) continue;
@@ -145,7 +144,6 @@ export function urgentShoppingItemsFromComponents(
   const neededBy = new Map<string, string>();
 
   for (const meal of meals) {
-    if (meal.isFreeMeal) continue;
     if (meal.date !== todayDateKey && meal.date !== tomorrowDateKey) continue;
     for (const entry of meal.entries) {
       const component = componentMap.get(entry.componentId);

@@ -64,7 +64,7 @@ export function sizeDayWithComplements({ meals, components, target, contextFor }
   const atCap = (entries: MealComponentEntry[]) =>
     entries.some((e) => {
       const c = byId.get(e.componentId);
-      return c != null && !c.isTreat && !e.locked && e.quantity >= c.portion.max;
+      return c != null && !e.locked && e.quantity >= c.portion.max;
     });
 
   while (isShort()) {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { dailyNutritionFromMeals } from './daily-nutrition';
 import { createComponent, type NewComponentInput } from './component';
-import { createAssembledMeal, setEntry, registerFreeMeal } from './meal-assembly';
+import { createAssembledMeal, setEntry } from './meal-assembly';
 
 function baseInput(overrides: Partial<NewComponentInput> = {}): NewComponentInput {
   return {
@@ -13,7 +13,6 @@ function baseInput(overrides: Partial<NewComponentInput> = {}): NewComponentInpu
     weightState: 'cocido',
     macrosBasis: 'per100g',
     macros: { kcal: 165, protein: 31, carbs: 0, fat: 3.6 },
-    isTreat: false,
     ...overrides,
   };
 }
@@ -26,13 +25,6 @@ describe('dailyNutritionFromMeals', () => {
     meal = setEntry(meal, 'pollo', 300);
     const totals = dailyNutritionFromMeals([meal], [pollo]);
     expect(totals.kcal).toBeCloseTo(165 * 3);
-    expect(totals.hasData).toBe(true);
-  });
-
-  it('cuenta una comida libre como cubierta', () => {
-    const meal = registerFreeMeal('m1', '2026-10-12', 'C', 'Afuera', { kcal: 600, protein: 25, carbs: 70, fat: 20 });
-    const totals = dailyNutritionFromMeals([meal], [pollo]);
-    expect(totals.kcal).toBe(600);
     expect(totals.hasData).toBe(true);
   });
 

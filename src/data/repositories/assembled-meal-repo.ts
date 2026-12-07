@@ -10,9 +10,6 @@ function toRow(meal: AssembledMeal) {
     date: meal.date,
     slot: meal.slot,
     entries: meal.entries,
-    is_free_meal: meal.isFreeMeal ?? null,
-    free_meal_description: meal.freeMealDescription ?? null,
-    free_meal_estimated_macros: meal.freeMealEstimatedMacros ?? null,
     updated_at: meal.updatedAt,
   };
 }
@@ -23,9 +20,6 @@ function fromRow(row: Record<string, unknown>): AssembledMeal {
     date: row.date as string,
     slot: row.slot as AssembledMeal['slot'],
     entries: row.entries as AssembledMeal['entries'],
-    isFreeMeal: (row.is_free_meal as boolean | null) ?? undefined,
-    freeMealDescription: (row.free_meal_description as string | null) ?? undefined,
-    freeMealEstimatedMacros: (row.free_meal_estimated_macros as AssembledMeal['freeMealEstimatedMacros'] | null) ?? undefined,
     updatedAt: row.updated_at as string,
   };
 }

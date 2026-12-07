@@ -2,8 +2,9 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { FEATURES } from '@/lib/feature-flags';
 
-const TABS = [
+const ALL_TABS = [
   {
     href: '/hoy',
     label: 'Hoy',
@@ -60,6 +61,8 @@ const TABS = [
     ),
   },
 ];
+
+const TABS = ALL_TABS.filter((tab) => tab.href !== '/despensa' || FEATURES.pantry);
 
 export function BottomNav() {
   const pathname = usePathname();

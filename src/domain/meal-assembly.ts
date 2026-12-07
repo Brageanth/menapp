@@ -9,16 +9,12 @@ export interface MealComponentEntry {
   locked: boolean;
 }
 
-/** C1/C3: una comida armada para una fecha/slot — a mano, con componentes, o libre (fuera de casa). */
+/** C1: una comida armada para una fecha/slot con componentes. */
 export interface AssembledMeal {
   id: string;
   date: string;
   slot: MealSlot;
   entries: MealComponentEntry[];
-  /** C3: comida libre/fuera de casa, estimada (por IA u a mano) en vez de armada por componentes. */
-  isFreeMeal?: boolean;
-  freeMealDescription?: string;
-  freeMealEstimatedMacros?: Macros;
   updatedAt: string;
 }
 
@@ -28,26 +24,6 @@ function nowIso(): string {
 
 export function createAssembledMeal(id: string, date: string, slot: MealSlot): AssembledMeal {
   return { id, date, slot, entries: [], updatedAt: nowIso() };
-}
-
-/** C3: registra una comida libre (fuera de casa) con macros estimados en vez de componentes. */
-export function registerFreeMeal(
-  id: string,
-  date: string,
-  slot: MealSlot,
-  description: string,
-  estimatedMacros: Macros
-): AssembledMeal {
-  return {
-    id,
-    date,
-    slot,
-    entries: [],
-    isFreeMeal: true,
-    freeMealDescription: description,
-    freeMealEstimatedMacros: estimatedMacros,
-    updatedAt: nowIso(),
-  };
 }
 
 /** C1: agrega o actualiza la cantidad de un componente en la comida. */
@@ -69,9 +45,8 @@ export function toggleLock(meal: AssembledMeal, componentId: string, locked: boo
   };
 }
 
-/** Suma de macros de la comida: componentes por cantidad, o estimado si es comida libre. */
+/** Suma de macros de la comida: componentes por cantidad. */
 export function mealMacros(meal: AssembledMeal, components: Component[]): Macros {
-  if (meal.isFreeMeal) return meal.freeMealEstimatedMacros ?? { kcal: 0, protein: 0, carbs: 0, fat: 0 };
   const componentMap = new Map(components.map((c) => [c.id, c]));
   const totals: Macros = { kcal: 0, protein: 0, carbs: 0, fat: 0 };
   for (const entry of meal.entries) {
@@ -93,9 +68,6 @@ export function copyMeal(meal: AssembledMeal, newId: string, newDate: string, ne
     date: newDate,
     slot: newSlot,
     entries: meal.entries.map((e) => ({ ...e })),
-    isFreeMeal: meal.isFreeMeal,
-    freeMealDescription: meal.freeMealDescription,
-    freeMealEstimatedMacros: meal.freeMealEstimatedMacros,
     updatedAt: nowIso(),
   };
 }

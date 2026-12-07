@@ -25,7 +25,7 @@ npm run dev
 
 - `src/domain/` — entidades y reglas de negocio, sin imports de Next/Supabase/Dexie.
 - `src/data/` — único lugar que toca Supabase/Dexie. `local-db.ts` (IndexedDB), `sync-queue.ts` (cola offline), `repositories/` (lectura local-first + push a Supabase).
-- `src/app/` — rutas Next (App Router). `(tabs)/` son las 6 pantallas del bottom nav (Hoy/Semana/Despensa/Armar/Componentes/Metas) + pantallas secundarias linkeadas desde ellas (`/lotes` desde Armar/Componentes, `/avisos` desde Hoy/Metas). `api/` son los endpoints server-side (OCR, ajuste de componente con IA, sugerir componente con IA, Web Push).
+- `src/app/` — rutas Next (App Router). `(tabs)/` son las 5 pantallas del bottom nav (Hoy/Semana/Recetas/Armar/Despensa; Recetas es la ruta `/componentes`) + pantallas secundarias linkeadas desde ellas (`/lotes` desde Armar/Recetas, `/avisos` y `/metas` desde Hoy). Tocar una comida en Hoy/Semana abre `MealDetailSheet` y tocar un plato abre `RecipeDetailSheet` (ingredientes, pasos, macros); editar es una acción aparte. `api/` son los endpoints server-side (OCR, ajuste de componente con IA, sugerir componente con IA, Web Push).
 - `src/lib/` — helpers de browser sin estado de dominio (`push-client.ts`: Push API del navegador).
 - `public/sw.js` — service worker: cache de shell (producción) + `push`/`notificationclick` para las notificaciones de F8.
 

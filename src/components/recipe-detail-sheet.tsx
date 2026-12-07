@@ -2,6 +2,7 @@
 
 import type { Component } from '@/domain/component';
 import { formatQuantity, roleLabel } from '@/domain/component';
+import { formatIngredientQuantity, scaleIngredients } from '@/domain/recipe-scaling';
 import { useLockBodyScroll } from '@/hooks/use-lock-body-scroll';
 
 const sectionTitle: React.CSSProperties = { fontSize: 12, fontWeight: 600, color: '#766F64', letterSpacing: 0.3, textTransform: 'uppercase', marginBottom: 6 };
@@ -28,7 +29,8 @@ export function RecipeDetailSheet({
     carbs: Math.round(component.macros.carbs * factor),
     fat: Math.round(component.macros.fat * factor),
   };
-  const hasIngredients = (component.ingredients?.length ?? 0) > 0;
+  const ingredients = scaleIngredients(component, served);
+  const hasIngredients = ingredients.length > 0;
   const hasSteps = (component.steps?.length ?? 0) > 0;
 
   return (
@@ -51,14 +53,15 @@ export function RecipeDetailSheet({
         {hasIngredients && (
           <div>
             <div style={sectionTitle}>Ingredientes</div>
-            {component.ingredients!.map((ing, i) => (
+            {ingredients.map((ing, i) => (
               <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid #E3DED3', fontSize: 14.5 }}>
                 <span>{ing.name}</span>
                 <span style={{ color: '#766F64', fontVariantNumeric: 'tabular-nums' }}>
-                  {ing.quantity} {ing.unit}
+                  {formatIngredientQuantity(ing)}
                 </span>
               </div>
             ))}
+            {component.recipeNote && <p style={{ fontSize: 13, color: '#766F64', marginTop: 8, lineHeight: 1.4 }}>{component.recipeNote}</p>}
           </div>
         )}
 

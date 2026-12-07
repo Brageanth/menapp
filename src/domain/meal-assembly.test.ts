@@ -4,7 +4,6 @@ import {
   copyMeal,
   createAssembledMeal,
   mealMacros,
-  registerFreeMeal,
   removeEntry,
   setEntry,
   toggleLock,
@@ -21,7 +20,6 @@ function baseInput(overrides: Partial<NewComponentInput> = {}): NewComponentInpu
     weightState: 'cocido',
     macrosBasis: 'per100g',
     macros: { kcal: 165, protein: 31, carbs: 0, fat: 3.6 },
-    isTreat: false,
     ...overrides,
   };
 }
@@ -63,11 +61,6 @@ describe('mealMacros', () => {
     const totals = mealMacros(meal, [pollo, arroz]);
     expect(totals.kcal).toBeCloseTo(165 * 2 + 130 * 1.5);
   });
-
-  it('usa el estimado si es comida libre', () => {
-    const meal = registerFreeMeal('m2', '2026-10-12', 'A', 'Almuerzo en restaurante', { kcal: 800, protein: 30, carbs: 90, fat: 25 });
-    expect(mealMacros(meal, [pollo])).toEqual({ kcal: 800, protein: 30, carbs: 90, fat: 25 });
-  });
 });
 
 describe('copyMeal', () => {
@@ -79,12 +72,5 @@ describe('copyMeal', () => {
     expect(copy.date).toBe('2026-10-13');
     expect(copy.slot).toBe('C');
     expect(copy.entries).toEqual(meal.entries);
-  });
-
-  it('copia una comida libre con su estimado', () => {
-    const meal = registerFreeMeal('m1', '2026-10-12', 'A', 'Asado', { kcal: 900, protein: 40, carbs: 20, fat: 50 });
-    const copy = copyMeal(meal, 'm2', '2026-10-13');
-    expect(copy.isFreeMeal).toBe(true);
-    expect(copy.freeMealDescription).toBe('Asado');
   });
 });
