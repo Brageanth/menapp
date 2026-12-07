@@ -186,3 +186,66 @@ describe('guessCategory', () => {
     expect(guessCategory('Cereal con leche')).toBe('despensa');
   });
 });
+
+describe('productos genéricos vs específicos', () => {
+  const comp = (id: string, name: string, shoppingName?: string) =>
+    createComponent(id, baseInput({ name, roles: ['proteina'], shoppingName }));
+  const derive = (components: ReturnType<typeof comp>[], qty = 60) => {
+    const meals = components.map((c, i) => setEntry(createAssembledMeal(`m${i}`, '2026-10-12', 'A'), c.id, qty));
+    return deriveShoppingListFromComponents(meals, components, [], [], new Date('2026-10-12'));
+  };
+
+  it('un genérico ("queso") lo cubre cualquier específico que ya hay que comprar', () => {
+    const result = derive([comp('q', 'Queso'), comp('qd', 'Queso doble crema')]);
+    expect(result).toEqual([{ name: 'Queso doble crema', quantity: 120, unit: 'g', category: 'despensa' }]);
+  });
+
+  it('el genérico se suma al específico con más cantidad', () => {
+    const meals = [
+      setEntry(createAssembledMeal('m0', '2026-10-12', 'A'), 'q', 20),
+      setEntry(createAssembledMeal('m1', '2026-10-12', 'C'), 'qf', 30),
+      setEntry(createAssembledMeal('m2', '2026-10-13', 'C'), 'qd', 80),
+    ];
+    const components = [comp('q', 'Queso'), comp('qf', 'Queso fresco'), comp('qd', 'Queso doble crema')];
+    const result = deriveShoppingListFromComponents(meals, components, [], [], new Date('2026-10-12'));
+    expect(result.map((r) => [r.name, r.quantity]).sort()).toEqual([['Queso doble crema', 100], ['Queso fresco', 30]]);
+  });
+
+  it('un específico nunca se reemplaza por otro específico ni por el genérico', () => {
+    const result = derive([comp('qf', 'Queso fresco'), comp('qd', 'Queso doble crema')]);
+    expect(result.map((r) => r.name).sort()).toEqual(['Queso doble crema', 'Queso fresco']);
+  });
+
+  it('un genérico solo, se queda como está', () => {
+    expect(derive([comp('q', 'Queso')]).map((r) => r.name)).toEqual(['Queso']);
+  });
+
+  it('no mezcla productos que solo comparten palabra (crema de leche, salsa de queso)', () => {
+    const result = derive([comp('cl', 'Crema de leche'), comp('sq', 'Salsa de queso'), comp('l', 'Leche')]);
+    expect(result.map((r) => r.name).sort()).toEqual(['Crema de leche', 'Leche', 'Salsa de queso']);
+  });
+
+  it('no absorbe si las unidades no se pueden comparar', () => {
+    const meals = [
+      setEntry(createAssembledMeal('m0', '2026-10-12', 'A'), 'q', 2),
+      setEntry(createAssembledMeal('m1', '2026-10-12', 'C'), 'qd', 80),
+    ];
+    const components = [createComponent('q', baseInput({ name: 'Queso', unit: 'unidad' })), comp('qd', 'Queso doble crema')];
+    const result = deriveShoppingListFromComponents(meals, components, [], [], new Date('2026-10-12'));
+    expect(result.map((r) => r.name).sort()).toEqual(['Queso', 'Queso doble crema']);
+  });
+
+  it('lista cada producto aparte cuando el componente los separa por coma', () => {
+    const result = derive([comp('cx', 'Cereal con leche y yogurt griego', 'cereal, leche, yogurt griego')]);
+    expect(result.map((r) => r.name).sort()).toEqual(['cereal', 'leche', 'yogurt griego']);
+  });
+
+  it('"Comprar pronto" encuentra el específico que cubre al genérico que pide la comida', () => {
+    const items: ShoppingListItem[] = [
+      { id: '1', name: 'Queso doble crema', quantity: 120, unit: 'g', category: 'despensa', purchased: false, updatedAt: '' },
+    ];
+    const meal = setEntry(createAssembledMeal('m', '2026-10-12', 'A'), 'q', 60);
+    const urgent = urgentShoppingItemsFromComponents(items, [meal], [comp('q', 'Queso')], [], '2026-10-12', '2026-10-13', new Date('2026-10-12'));
+    expect(urgent.map((u) => u.name)).toEqual(['Queso doble crema']);
+  });
+});
