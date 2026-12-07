@@ -9,6 +9,8 @@ import { suggestComponentsForRole } from './suggestion';
 export const STRETCH_LIMIT = 1.5;
 /** Roles que sirven de complemento cuando una comida no llega a la meta sin inflar porciones. */
 export const COMPLEMENT_ROLES: RoleId[] = ['fruta', 'lacteo', 'bebida', 'postre'];
+/** Roles de los que una comida lleva uno solo: no se suma un segundo complemento del mismo rol (ej. 2 bebidas). */
+const SINGLE_COMPLEMENT_ROLES: RoleId[] = ['bebida'];
 const MAX_COMPLEMENTS_PER_MEAL = 2;
 /** Por debajo de este % de la meta de kcal se considera que el día queda corto. */
 const SHORTFALL_RATIO = 0.9;
@@ -31,8 +33,12 @@ type ComplementContext = Omit<SuggestionContext, 'role'>;
 /** Mejor complemento (fruta/lácteo/bebida/postre) que la comida todavía no tenga, o null si no hay. */
 export function suggestComplement(ctx: ComplementContext, entries: MealComponentEntry[]): Component | null {
   const inMeal = new Set(entries.map((e) => e.componentId));
+  const coveredRoles = new Set(
+    ctx.candidates.filter((c) => inMeal.has(c.id)).flatMap((c) => [...c.roles, ...(c.contributesRoles ?? [])])
+  );
   let best: { component: Component; score: number } | null = null;
   for (const role of COMPLEMENT_ROLES) {
+    if (SINGLE_COMPLEMENT_ROLES.includes(role) && coveredRoles.has(role)) continue;
     const [top] = suggestComponentsForRole({ ...ctx, role }, 1).filter((s) => !inMeal.has(s.component.id));
     if (top && (!best || top.score > best.score)) best = top;
   }
