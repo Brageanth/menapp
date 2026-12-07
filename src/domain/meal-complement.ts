@@ -1,4 +1,5 @@
 import type { Component, RoleId } from './component';
+import { macrosForQuantity } from './component';
 import type { MealComponentEntry } from './meal-assembly';
 import type { MacroTarget } from './meal-sizing';
 import { sizeMeals } from './meal-sizing';
@@ -45,12 +46,41 @@ export function suggestComplement(ctx: ComplementContext, entries: MealComponent
   return best?.component ?? null;
 }
 
+/**
+ * Índice de la comida elegible que va más corta de su presupuesto de kcal (kcal / presupuesto más bajo).
+ * Sin presupuesto, la primera elegible. -1 si ninguna es elegible.
+ */
+function mostShortMealIndex(
+  meals: MealComponentEntry[][],
+  byId: Map<string, Component>,
+  mealKcalTargets: (number | null)[] | undefined,
+  eligible: (entries: MealComponentEntry[], index: number) => boolean
+): number {
+  const fill = (entries: MealComponentEntry[], i: number): number => {
+    const budget = mealKcalTargets?.[i];
+    if (budget == null || budget <= 0) return 0;
+    const kcal = entries.reduce((sum, e) => {
+      const c = byId.get(e.componentId);
+      return c ? sum + macrosForQuantity(c, e.quantity).kcal : sum;
+    }, 0);
+    return kcal / budget;
+  };
+  let best = -1;
+  meals.forEach((entries, i) => {
+    if (!eligible(entries, i)) return;
+    if (best < 0 || fill(entries, i) < fill(meals[best], best)) best = i;
+  });
+  return best;
+}
+
 export interface SizeDayInput {
   meals: MealComponentEntry[][];
   components: Component[];
   target: MacroTarget;
   /** Contexto de sugerencia para elegir complementos, por comida (mismo índice que `meals`). */
   contextFor: (mealIndex: number) => ComplementContext;
+  /** kcal que le tocan a cada comida (mismo índice que `meals`) — el complemento va a la que más corta queda. */
+  mealKcalTargets?: (number | null)[];
 }
 
 /**
@@ -59,10 +89,10 @@ export interface SizeDayInput {
  * (hasta 2 por comida) en lugar de agrandar el plato (ej. 2 sándwiches → 1 sándwich + fruta).
  * Sin complementos disponibles, vuelve al ajuste libre de `sizeMeals`.
  */
-export function sizeDayWithComplements({ meals, components, target, contextFor }: SizeDayInput): MealComponentEntry[][] {
+export function sizeDayWithComplements({ meals, components, target, contextFor, mealKcalTargets }: SizeDayInput): MealComponentEntry[][] {
   const capped = withStretchCap(components);
   const byId = new Map(capped.map((c) => [c.id, c]));
-  let result = sizeMeals({ meals, components: capped, target });
+  let result = sizeMeals({ meals, components: capped, target, mealKcalTargets });
   const added = meals.map(() => 0);
   let addedAny = false;
 
@@ -74,7 +104,7 @@ export function sizeDayWithComplements({ meals, components, target, contextFor }
     });
 
   while (isShort()) {
-    const idx = result.meals.findIndex((entries, i) => added[i] < MAX_COMPLEMENTS_PER_MEAL && atCap(entries));
+    const idx = mostShortMealIndex(result.meals, byId, mealKcalTargets, (entries, i) => added[i] < MAX_COMPLEMENTS_PER_MEAL && atCap(entries));
     if (idx < 0) break;
     const complement = suggestComplement(contextFor(idx), result.meals[idx]);
     if (!complement) break;
@@ -83,8 +113,8 @@ export function sizeDayWithComplements({ meals, components, target, contextFor }
     );
     added[idx]++;
     addedAny = true;
-    result = sizeMeals({ meals: next, components: capped, target });
+    result = sizeMeals({ meals: next, components: capped, target, mealKcalTargets });
   }
 
-  return addedAny ? result.meals : sizeMeals({ meals, components, target }).meals;
+  return addedAny ? result.meals : sizeMeals({ meals, components, target, mealKcalTargets }).meals;
 }

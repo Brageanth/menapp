@@ -9,6 +9,12 @@ export const SLOT_KCAL_WEIGHTS: Record<MealSlot, number> = {
   C: 0.2,
 };
 
+/** Reparto de kcal entre los slots dados (los pesos de `SLOT_KCAL_WEIGHTS` renormalizados para que sumen 1). */
+export function slotKcalShares(slots: MealSlot[]): number[] {
+  const total = slots.reduce((sum, s) => sum + SLOT_KCAL_WEIGHTS[s], 0);
+  return slots.map((s) => (total > 0 ? SLOT_KCAL_WEIGHTS[s] / total : 0));
+}
+
 export const SLOT_LABELS: Record<MealSlot, string> = {
   D: 'Desayuno',
   M: 'Media mañana',

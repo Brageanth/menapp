@@ -10,7 +10,7 @@ import { completeMeal } from './meal-compose';
 import type { MacroTarget } from './meal-sizing';
 import { sizeDayWithComplements } from './meal-complement';
 import { recentlyUsedComponentIds, recentUseCounts } from './suggestion';
-import { SLOT_KCAL_WEIGHTS, type MealSlot } from './meal-slot';
+import { SLOT_KCAL_WEIGHTS, slotKcalShares, type MealSlot } from './meal-slot';
 
 export interface WeekPlanAssignment {
   date: string;
@@ -95,6 +95,7 @@ export function generateWeekPlan(input: WeekPlanInput): WeekPlanAssignment[] {
           meals: dayMeals,
           components,
           target: dailyTarget,
+          mealKcalTargets: dailyTarget.kcal != null ? slotKcalShares(slots).map((share) => dailyTarget.kcal! * share) : undefined,
           contextFor: (i) => ({
             candidates: components,
             slot: slots[i],

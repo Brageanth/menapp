@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createComponent, type Component, type NewComponentInput } from './component';
+import { createComponent, macrosForQuantity, type Component, type NewComponentInput } from './component';
 import { generateWeekPlan, type WeekPlanInput } from './week-plan';
 
 function baseInput(overrides: Partial<NewComponentInput> = {}): NewComponentInput {
@@ -212,3 +212,37 @@ describe('generateWeekPlan', () => {
     expect(new Set(used).size).toBe(5);
   });
 });
+
+describe('generateWeekPlan: reparto de kcal por comida', () => {
+  const wide = (id: string, name: string, roles: NewComponentInput['roles'], kcal: number) =>
+    createComponent(id, baseInput({ name, roles, macros: { kcal, protein: 0, carbs: 0, fat: 0 }, portion: { typical: 150, min: 50, max: 600, step: 10 } }));
+  const comps = [
+    wide('huevo', 'Huevo', ['proteina'], 150),
+    wide('pan', 'Pan', ['base'], 250),
+    wide('cafe', 'Café con leche', ['bebida'], 60),
+    wide('res', 'Res', ['proteina'], 200),
+    wide('pasta', 'Pasta', ['base'], 160),
+    wide('ensalada', 'Ensalada', ['verdura'], 40),
+    wide('pescado', 'Pescado', ['proteina'], 140),
+    wide('sopa', 'Sopa de verduras', ['verdura'], 50),
+  ];
+
+  it('ninguna comida del día se aleja mucho de su parte de la meta (sin 1100 / 1000 / 200)', () => {
+    const slots: ('D' | 'A' | 'C')[] = ['D', 'A', 'C'];
+    const result = generateWeekPlan({
+      ...baseArgs(),
+      slots,
+      components: comps,
+      dailyTarget: { kcal: 2000, protein: null, carbs: null, fat: null },
+    });
+    const shares = { D: 0.25, A: 0.35, C: 0.2 };
+    const total = 0.8;
+    for (const r of result) {
+      const kcal = r.entries.reduce((sum, e) => sum + macrosForQuantity(comps.find((c) => c.id === e.componentId)!, e.quantity).kcal, 0);
+      const budget = (2000 * shares[r.slot as 'D' | 'A' | 'C']) / total;
+      expect(kcal).toBeGreaterThanOrEqual(budget * 0.65);
+      expect(kcal).toBeLessThanOrEqual(budget * 1.35);
+    }
+  });
+});
+

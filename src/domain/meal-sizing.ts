@@ -17,6 +17,11 @@ export interface SizeInput {
   target: MacroTarget;
   /** Macros ya consumidos que no se pueden mover (otras comidas del día, comidas libres). */
   fixed?: Macros;
+  /**
+   * kcal que le tocan a cada comida (mismo índice que `meals`), o null para no restringirla. Es un tope
+   * blando: dentro de ±`MEAL_BAND` no cuesta nada, fuera sí — evita que una comida absorba el día y otra quede vacía.
+   */
+  mealKcalTargets?: (number | null)[];
 }
 
 export interface SizeResult {
@@ -35,6 +40,9 @@ const PROTEIN_CAP = 1.15;
 const PROTEIN_OVER_WEIGHT = 0.5;
 /** Qué tanto cuesta irse de la porción típica — es lo que frena las porciones gigantes. */
 const PORTION_WEIGHT = 0.2;
+/** Holgura (±%) de una comida respecto a su parte de kcal antes de empezar a penalizar. */
+const MEAL_BAND = 0.25;
+const MEAL_WEIGHT = 30;
 const MAX_PASSES = 12;
 
 function relSq(value: number, target: number): number {
@@ -54,6 +62,12 @@ function macroCost(t: Macros, target: MacroTarget): number {
   return cost;
 }
 
+function mealCost(kcal: number, target: number | null | undefined): number {
+  if (target == null || target <= 0) return 0;
+  const excess = Math.max(0, Math.abs(kcal - target) / target - MEAL_BAND);
+  return MEAL_WEIGHT * excess * excess;
+}
+
 function candidateQuantities(c: Component): number[] {
   const { min, max, step } = c.portion;
   const out: number[] = [];
@@ -69,12 +83,14 @@ function candidateQuantities(c: Component): number[] {
  * típica — así se cumple la meta repartiendo el ajuste en varios componentes en vez de inflar uno.
  * Nunca toca entradas con candado; esas cuentan como macros fijos.
  */
-export function sizeMeals({ meals, components, target, fixed = ZERO }: SizeInput): SizeResult {
+export function sizeMeals({ meals, components, target, fixed = ZERO, mealKcalTargets = [] }: SizeInput): SizeResult {
   const byId = new Map(components.map((c) => [c.id, c]));
   const next = meals.map((entries) => entries.map((e) => ({ ...e })));
 
   const fixedTotals: Macros = { ...fixed };
-  const adjustable: { entry: MealComponentEntry; component: Component; options: number[] }[] = [];
+  const adjustable: { entry: MealComponentEntry; component: Component; options: number[]; mealIndex: number }[] = [];
+  const mealIndexOf = new Map<MealComponentEntry, number>();
+  next.forEach((entries, mealIndex) => entries.forEach((entry) => mealIndexOf.set(entry, mealIndex)));
   for (const entry of next.flat()) {
     const component = byId.get(entry.componentId);
     if (!component) continue;
@@ -85,7 +101,7 @@ export function sizeMeals({ meals, components, target, fixed = ZERO }: SizeInput
       fixedTotals.carbs += m.carbs;
       fixedTotals.fat += m.fat;
     } else {
-      adjustable.push({ entry, component, options: candidateQuantities(component) });
+      adjustable.push({ entry, component, options: candidateQuantities(component), mealIndex: mealIndexOf.get(entry) ?? 0 });
     }
   }
 
@@ -101,6 +117,13 @@ export function sizeMeals({ meals, components, target, fixed = ZERO }: SizeInput
     return t;
   };
 
+  /** kcal de una comida con todas sus entradas (ajustables y con candado). */
+  const mealKcal = (mealIndex: number): number =>
+    next[mealIndex].reduce((sum, e) => {
+      const c = byId.get(e.componentId);
+      return c ? sum + macrosForQuantity(c, e.quantity).kcal : sum;
+    }, 0);
+
   const portionCost = (c: Component, q: number) => PORTION_WEIGHT * relSq(q, c.portion.typical);
 
   for (let pass = 0; pass < MAX_PASSES; pass++) {
@@ -113,6 +136,7 @@ export function sizeMeals({ meals, components, target, fixed = ZERO }: SizeInput
       others.carbs -= own.carbs;
       others.fat -= own.fat;
 
+      const mealOthersKcal = mealKcal(item.mealIndex) - own.kcal;
       let best = item.entry.quantity;
       let bestCost = Infinity;
       for (const q of item.options) {
@@ -121,7 +145,9 @@ export function sizeMeals({ meals, components, target, fixed = ZERO }: SizeInput
           macroCost(
             { kcal: others.kcal + m.kcal, protein: others.protein + m.protein, carbs: others.carbs + m.carbs, fat: others.fat + m.fat },
             target
-          ) + portionCost(item.component, q);
+          ) +
+          portionCost(item.component, q) +
+          mealCost(mealOthersKcal + m.kcal, mealKcalTargets[item.mealIndex]);
         if (cost < bestCost - 1e-9) {
           bestCost = cost;
           best = q;

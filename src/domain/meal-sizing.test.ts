@@ -99,4 +99,32 @@ describe('sizeMeals', () => {
     });
     expect(withFixed.meals[0][0].quantity).toBeLessThan(alone.meals[0][0].quantity);
   });
+
+  describe('presupuesto por comida', () => {
+    const grande = createComponent('grande', input({ name: 'Grande', roles: ['base'], macros: { kcal: 130, protein: 0, carbs: 28, fat: 0 }, portion: { typical: 600, min: 50, max: 800, step: 10 } }));
+    const chico = createComponent('chico', input({ name: 'Chico', roles: ['base'], macros: { kcal: 130, protein: 0, carbs: 28, fat: 0 }, portion: { typical: 120, min: 20, max: 800, step: 10 } }));
+    const dayTarget = { kcal: 1000, protein: null, carbs: null, fat: null };
+    const meals = [[{ componentId: 'grande', quantity: 600, locked: false }], [{ componentId: 'chico', quantity: 120, locked: false }]];
+    const kcalOf = (entries: { componentId: string; quantity: number }[]) =>
+      entries.reduce((sum, e) => sum + macrosForQuantity([grande, chico].find((c) => c.id === e.componentId)!, e.quantity).kcal, 0);
+
+    it('sin presupuesto por comida una comida puede absorber casi todo el día', () => {
+      const result = sizeMeals({ meals, components: [grande, chico], target: dayTarget });
+      expect(kcalOf(result.meals[0])).toBeGreaterThan(750);
+    });
+
+    it('con presupuesto por comida ninguna se aleja más de ~25% de su parte', () => {
+      const result = sizeMeals({ meals, components: [grande, chico], target: dayTarget, mealKcalTargets: [500, 500] });
+      for (const entries of result.meals) {
+        expect(kcalOf(entries)).toBeGreaterThanOrEqual(500 * 0.7);
+        expect(kcalOf(entries)).toBeLessThanOrEqual(500 * 1.3);
+      }
+    });
+
+    it('un presupuesto null no restringe esa comida', () => {
+      const free = sizeMeals({ meals, components: [grande, chico], target: dayTarget });
+      const withNull = sizeMeals({ meals, components: [grande, chico], target: dayTarget, mealKcalTargets: [null, null] });
+      expect(withNull.meals).toEqual(free.meals);
+    });
+  });
 });
