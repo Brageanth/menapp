@@ -1,6 +1,6 @@
 import type { InventoryItem } from './inventory';
 import { stockAvailable } from './inventory';
-import { canonicalAmount, cleanProductName, convertToUnit, nameCovers, normalizeItemName, roundAmount } from './quantity';
+import { canonicalAmount, cleanProductName, convertToUnit, normalizeItemName, roundAmount } from './quantity';
 import type { Component } from './component';
 import { purchaseNames } from './component';
 import type { AssembledMeal } from './meal-assembly';
@@ -49,27 +49,6 @@ export function guessCategory(name: string): ShoppingCategory {
   return 'otros';
 }
 
-type NeededMap = Map<string, { quantity: number; unit: string; name: string }>;
-
-/**
- * Un pedido genérico ("queso") lo satisface cualquier variedad específica ("queso doble crema") que ya
- * hay que comprar, así que se suma a la de mayor cantidad y deja de ir aparte. Nunca al revés: un
- * específico no lo cubre el genérico ni otra variedad. Solo si las unidades se pueden comparar.
- */
-function absorbGenericsIntoSpecifics(needed: NeededMap): void {
-  const byGenericity = [...needed.entries()].sort(([a], [b]) => a.split(' ').length - b.split(' ').length);
-  for (const [key, generic] of byGenericity) {
-    const target = [...needed.entries()]
-      .filter(([otherKey, other]) => otherKey !== key && nameCovers(other.name, generic.name) && convertToUnit({ quantity: generic.quantity, unit: generic.unit }, other.unit) !== null)
-      .sort(([, a], [, b]) => b.quantity - a.quantity)[0];
-    if (!target) continue;
-    const [targetKey, specific] = target;
-    const extra = convertToUnit({ quantity: generic.quantity, unit: generic.unit }, specific.unit) as number;
-    needed.set(targetKey, { ...specific, quantity: specific.quantity + extra });
-    needed.delete(key);
-  }
-}
-
 export interface DerivedShoppingItem {
   name: string;
   quantity: number;
@@ -92,7 +71,7 @@ export function deriveShoppingListFromComponents(
   now: Date
 ): DerivedShoppingItem[] {
   const componentMap = new Map(components.map((c) => [c.id, c]));
-  const needed: NeededMap = new Map();
+  const needed = new Map<string, { quantity: number; unit: string; name: string }>();
   const preparadoHandled = new Set<string>();
 
   function addNeeded(name: string, quantity: number, rawUnit: string) {
@@ -123,8 +102,6 @@ export function deriveShoppingListFromComponents(
       }
     }
   }
-
-  absorbGenericsIntoSpecifics(needed);
 
   const result: DerivedShoppingItem[] = [];
   for (const ing of needed.values()) {
@@ -190,8 +167,7 @@ export function urgentShoppingItemsFromComponents(
   const result: UrgentShoppingItem[] = [];
   for (const item of items) {
     if (item.purchased) continue;
-    // El item de la lista puede ser una variedad que cubre lo que la comida pide en genérico.
-    const neededFor = [...neededBy.entries()].find(([need]) => need === normalizeItemName(item.name) || nameCovers(item.name, need))?.[1];
+    const neededFor = neededBy.get(normalizeItemName(item.name));
     if (neededFor) result.push({ ...item, neededFor });
   }
   return result;
