@@ -162,3 +162,47 @@ export function mergeIngredientInto(sourceId: string, targetId: string, input: M
 
   return { ingredients, components, inventory };
 }
+
+/** Línea tal como la devuelve la IA: un id del catálogo, o un ingrediente nuevo. */
+export interface AiRecipeLine {
+  ingredientId: string | null;
+  quantity: number;
+  unit: string;
+  prep: string | null;
+  new: { name: string; category: IngredientCategory; unit: string } | null;
+}
+
+const CANONICAL_UNITS: CanonicalUnit[] = ['g', 'ml', 'unidad'];
+
+/**
+ * Convierte las líneas de la IA en líneas de receta. Un id del catálogo se respeta; lo nuevo se crea
+ * como pendiente (solo se reutiliza un existente si el nombre es idéntico, nunca por parecido).
+ */
+export function resolveAiLines(
+  raw: AiRecipeLine[],
+  catalog: Ingredient[],
+  newId: () => string,
+): { lines: RecipeLine[]; created: Ingredient[] } {
+  const created: Ingredient[] = [];
+  const lines: RecipeLine[] = [];
+  const known = new Set(activeIngredients(catalog).map((i) => i.id));
+  for (const r of raw) {
+    let id: string | undefined;
+    if (r.ingredientId) {
+      const resolved = resolveIngredientId(catalog, r.ingredientId);
+      if (known.has(resolved)) id = resolved;
+    } else if (r.new?.name.trim()) {
+      const hit = findIngredientByName([...catalog, ...created], r.new.name);
+      if (hit) id = hit.id;
+      else {
+        const unit = CANONICAL_UNITS.includes(r.new.unit as CanonicalUnit) ? (r.new.unit as CanonicalUnit) : 'g';
+        const fresh = createIngredient(newId(), { name: r.new.name, category: r.new.category, purchaseUnit: unit }, 'pending');
+        created.push(fresh);
+        id = fresh.id;
+      }
+    }
+    if (!id) continue;
+    lines.push({ ingredientId: id, quantity: r.quantity, unit: r.unit, ...(r.prep ? { prep: r.prep } : {}) });
+  }
+  return { lines, created };
+}

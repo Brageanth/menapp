@@ -3,14 +3,19 @@
 import { useState } from 'react';
 import type { Component, NewComponentInput } from '@/domain/component';
 import { useLockBodyScroll } from '@/hooks/use-lock-body-scroll';
+import { ingredientRepo } from '@/data/repositories/ingredient-repo';
+import { resolveAiLines, type AiRecipeLine, type Ingredient } from '@/domain/ingredient';
+import { useIngredientCatalog } from './ingredient-picker';
 import { ComponentFormSheet, inputStyle, labelStyle } from './component-form-sheet';
 
 type Step = 'input' | 'loading' | 'preview' | 'error';
 
-function normalizeAiOutput(raw: Record<string, unknown>): NewComponentInput {
+function normalizeAiOutput(raw: Record<string, unknown>, catalog: Ingredient[]): { input: NewComponentInput; created: Ingredient[] } {
+  const { lines, created } = resolveAiLines((raw.ingredients as AiRecipeLine[] | null) ?? [], catalog, () => crypto.randomUUID());
   const nullToUndefined = <T,>(v: T | null | undefined): T | undefined => (v === null ? undefined : v);
-  return {
+  const input = {
     ...raw,
+    ingredients: lines,
     contributesRoles: nullToUndefined(raw.contributesRoles as NewComponentInput['contributesRoles']),
     typicalSlots: nullToUndefined(raw.typicalSlots as NewComponentInput['typicalSlots']),
     flavorProfile: nullToUndefined(raw.flavorProfile as NewComponentInput['flavorProfile']),
@@ -18,14 +23,13 @@ function normalizeAiOutput(raw: Record<string, unknown>): NewComponentInput {
     effort: nullToUndefined(raw.effort as NewComponentInput['effort']),
     cookedShelfLifeDays: nullToUndefined(raw.cookedShelfLifeDays as NewComponentInput['cookedShelfLifeDays']),
     batchable: nullToUndefined(raw.batchable as NewComponentInput['batchable']),
-    shoppingName: nullToUndefined(raw.shoppingName as NewComponentInput['shoppingName']),
-    ingredients: nullToUndefined(raw.ingredients as NewComponentInput['ingredients']),
     recipeBase: nullToUndefined(raw.recipeBase as NewComponentInput['recipeBase']),
     recipeNote: nullToUndefined(raw.recipeNote as NewComponentInput['recipeNote']),
     steps: nullToUndefined(raw.steps as NewComponentInput['steps']),
     isCompleteDish: nullToUndefined(raw.isCompleteDish as NewComponentInput['isCompleteDish']),
     notes: nullToUndefined(raw.notes as NewComponentInput['notes']),
   } as NewComponentInput;
+  return { input, created };
 }
 
 export function ComponentAiSheet({
@@ -42,7 +46,16 @@ export function ComponentAiSheet({
   const [step, setStep] = useState<Step>('input');
   const [description, setDescription] = useState('');
   const [aiResult, setAiResult] = useState<NewComponentInput | null>(null);
+  const [proposed, setProposed] = useState<Ingredient[]>([]);
+  const catalog = useIngredientCatalog();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  /** Los ingredientes nuevos de la IA se guardan (pendientes) solo si la receta final los usa. */
+  async function handleSave(values: NewComponentInput) {
+    const used = new Set(values.ingredients?.map((l) => l.ingredientId));
+    for (const ing of proposed) if (used.has(ing.id)) await ingredientRepo.add(ing);
+    onSave(values);
+  }
 
   async function handleGenerate() {
     if (!description.trim()) return;
@@ -52,11 +65,17 @@ export function ComponentAiSheet({
       const res = await fetch('/api/component-from-text', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ description, existing }),
+        body: JSON.stringify({
+          description,
+          existing,
+          catalog: catalog.filter((i) => !i.mergedInto).map((i) => ({ id: i.id, name: i.name })),
+        }),
       });
       if (!res.ok) throw new Error('bad response');
       const raw = await res.json();
-      setAiResult(normalizeAiOutput(raw));
+      const { input, created } = normalizeAiOutput(raw, catalog);
+      setAiResult(input);
+      setProposed(created);
       setStep('preview');
     } catch {
       setErrorMsg('No se pudo generar el componente. Probá de nuevo o completalo a mano.');
@@ -69,7 +88,8 @@ export function ComponentAiSheet({
       <ComponentFormSheet
         initial={existing}
         prefill={aiResult ?? undefined}
-        onSave={onSave}
+        onSave={handleSave}
+        extraIngredients={proposed}
         onArchive={onArchive}
         onClose={onClose}
         onBackToDescription={() => setStep('input')}

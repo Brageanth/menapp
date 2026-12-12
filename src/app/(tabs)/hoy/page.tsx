@@ -8,6 +8,7 @@ import { inventoryRepo } from '@/data/repositories/inventory-repo';
 import { shoppingListRepo } from '@/data/repositories/shopping-list-repo';
 import { assembledMealRepo } from '@/data/repositories/assembled-meal-repo';
 import { componentRepo } from '@/data/repositories/component-repo';
+import { ingredientRepo } from '@/data/repositories/ingredient-repo';
 import { componentBatchRepo } from '@/data/repositories/component-batch-repo';
 import { todayDate, toDateKey } from '@/domain/date';
 import { SLOT_LABELS, ALL_SLOTS } from '@/domain/meal-slot';
@@ -22,6 +23,7 @@ export default function HoyPage() {
   const meals = useLiveQuery(() => assembledMealRepo.list(), [], []);
   const components = useLiveQuery(() => componentRepo.list(), [], []);
   const batches = useLiveQuery(() => componentBatchRepo.list(), [], []);
+  const catalog = useLiveQuery(() => ingredientRepo.list(), [], []);
   const [today] = useState(() => todayDate());
   const [openSlot, setOpenSlot] = useState<MealSlot | null>(null);
 
@@ -37,7 +39,7 @@ export default function HoyPage() {
 
   const shoppingAlert = useMemo(() => {
     if (!today || !tomorrow) return null;
-    const urgent = urgentShoppingItemsFromComponents(shoppingItems, meals, components, batches, today, tomorrow, new Date());
+    const urgent = urgentShoppingItemsFromComponents(shoppingItems, meals, components, catalog, batches, today, tomorrow, new Date());
     if (urgent.length === 0) return null;
     const names = urgent.slice(0, 2).map((i) => i.name);
     const rest = urgent.length - names.length;
@@ -47,7 +49,7 @@ export default function HoyPage() {
       title: `Te falta${urgent.length === 1 ? '' : 'n'} ${itemsText}`,
       subtitle: `Para ${neededFor.slice(0, 2).join(' y ')}.`,
     };
-  }, [shoppingItems, meals, components, batches, today, tomorrow]);
+  }, [shoppingItems, meals, components, catalog, batches, today, tomorrow]);
 
   const expiringAlert = useMemo(() => {
     if (!FEATURES.pantry) return null;

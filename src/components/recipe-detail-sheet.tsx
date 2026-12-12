@@ -4,6 +4,8 @@ import type { Component } from '@/domain/component';
 import { formatQuantity, roleLabel } from '@/domain/component';
 import { formatIngredientQuantity, scaleIngredients } from '@/domain/recipe-scaling';
 import { useLockBodyScroll } from '@/hooks/use-lock-body-scroll';
+import { resolveIngredientId } from '@/domain/ingredient';
+import { useIngredientCatalog } from './ingredient-picker';
 
 const sectionTitle: React.CSSProperties = { fontSize: 12, fontWeight: 600, color: '#766F64', letterSpacing: 0.3, textTransform: 'uppercase', marginBottom: 6 };
 
@@ -21,6 +23,8 @@ export function RecipeDetailSheet({
   onClose: () => void;
 }) {
   useLockBodyScroll(onClose);
+  const catalog = useIngredientCatalog();
+  const nameOf = (id: string) => catalog.find((i) => i.id === resolveIngredientId(catalog, id))?.name ?? 'Ingrediente';
   const served = quantity ?? component.portion.typical;
   const factor = component.macrosBasis === 'per100g' ? served / 100 : served;
   const macros = {
@@ -55,7 +59,7 @@ export function RecipeDetailSheet({
             <div style={sectionTitle}>Ingredientes</div>
             {ingredients.map((ing, i) => (
               <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid #E3DED3', fontSize: 14.5 }}>
-                <span>{ing.name}</span>
+                <span>{nameOf(ing.ingredientId)}{ing.prep ? ` (${ing.prep})` : ''}</span>
                 <span style={{ color: '#766F64', fontVariantNumeric: 'tabular-nums' }}>
                   {formatIngredientQuantity(ing)}
                 </span>

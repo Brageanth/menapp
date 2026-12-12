@@ -7,6 +7,7 @@ import { inventoryRepo } from '@/data/repositories/inventory-repo';
 import { assembledMealRepo } from '@/data/repositories/assembled-meal-repo';
 import { componentRepo } from '@/data/repositories/component-repo';
 import { componentBatchRepo } from '@/data/repositories/component-batch-repo';
+import { ingredientRepo } from '@/data/repositories/ingredient-repo';
 import { startOfWeek, weekDates, todayDate } from '@/domain/date';
 import { ALL_SLOTS, type MealSlot } from '@/domain/meal-slot';
 import { deriveShoppingListFromComponents } from '@/domain/shopping-list';
@@ -23,14 +24,15 @@ export default function SemanaPage() {
   const meals = useLiveQuery(() => assembledMealRepo.list(), [], []);
   const components = useLiveQuery(() => componentRepo.list(), [], []);
   const batches = useLiveQuery(() => componentBatchRepo.list(), [], []);
+  const catalog = useLiveQuery(() => ingredientRepo.list(), [], []);
 
   const dates = useMemo(() => weekDates(weekStart), [weekStart]);
   const componentMap = useMemo(() => new Map(components.map((c) => [c.id, c])), [components]);
   const weekMeals = useMemo(() => meals.filter((m) => dates.includes(m.date)), [meals, dates]);
 
   const pendingShoppingCount = useMemo(
-    () => deriveShoppingListFromComponents(weekMeals, components, inventory, batches, new Date()).length,
-    [weekMeals, components, inventory, batches]
+    () => deriveShoppingListFromComponents(weekMeals, components, catalog, inventory, batches, new Date()).items.length,
+    [weekMeals, components, catalog, inventory, batches]
   );
 
   const variety = useMemo(() => {

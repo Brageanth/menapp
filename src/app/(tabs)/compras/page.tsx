@@ -9,6 +9,7 @@ import { shoppingListRepo } from '@/data/repositories/shopping-list-repo';
 import { componentRepo } from '@/data/repositories/component-repo';
 import { assembledMealRepo } from '@/data/repositories/assembled-meal-repo';
 import { componentBatchRepo } from '@/data/repositories/component-batch-repo';
+import { ingredientRepo } from '@/data/repositories/ingredient-repo';
 import { startOfWeek, weekDates, todayDate, toDateKey } from '@/domain/date';
 import {
   deriveShoppingListFromComponents,
@@ -18,6 +19,7 @@ import {
 } from '@/domain/shopping-list';
 import type { ShoppingCategory, ShoppingListItem } from '@/domain/shopping-list';
 import { formatAmount } from '@/domain/quantity';
+import { pendingIngredients } from '@/domain/ingredient';
 import { buildShoppingListShareText, shareViaWhatsApp } from '@/domain/share';
 
 let reconciling = false;
@@ -41,19 +43,18 @@ async function runReconcile() {
 }
 
 async function reconcileOnce() {
-  // El nombre de compra vive en el servidor: se completa en la copia local antes de derivar la lista.
-  await componentRepo.refreshShoppingNames().catch(() => {});
   const now = new Date();
   const dates = weekDates(startOfWeek(now));
-  const [inv, existing, comps, meals, bats] = await Promise.all([
+  const [inv, existing, comps, meals, bats, catalog] = await Promise.all([
     inventoryRepo.list(),
     shoppingListRepo.list(),
     componentRepo.list(),
     assembledMealRepo.list(),
     componentBatchRepo.list(),
+    ingredientRepo.list(),
   ]);
   const weekMeals = meals.filter((m) => dates.includes(m.date));
-  const derived = deriveShoppingListFromComponents(weekMeals, comps, inv, bats, now);
+  const { items: derived } = deriveShoppingListFromComponents(weekMeals, comps, catalog, inv, bats, now);
   const { toAdd, toUpdate, toRemove } = reconcileShoppingList(derived, existing);
   await Promise.all([
     ...toAdd.map((i) => shoppingListRepo.add(i)),
@@ -67,6 +68,7 @@ export default function ComprasPage() {
   const components = useLiveQuery(() => componentRepo.list(), [], []);
   const assembledMeals = useLiveQuery(() => assembledMealRepo.list(), [], []);
   const batches = useLiveQuery(() => componentBatchRepo.list(), [], []);
+  const catalog = useLiveQuery(() => ingredientRepo.list(), [], []);
 
   const inventoryLive = useLiveQuery(() => inventoryRepo.list(), []);
 
@@ -80,15 +82,15 @@ export default function ComprasPage() {
       void runReconcile();
     }, 600);
     return () => clearTimeout(timer);
-  }, [components, assembledMeals, batches, inventoryLive]);
+  }, [components, assembledMeals, batches, inventoryLive, catalog]);
 
   const urgentItems = useMemo(() => {
     const todayKey = todayDate();
     const tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
     const tomorrowKey = toDateKey(tomorrow);
-    return urgentShoppingItemsFromComponents(items, assembledMeals, components, batches, todayKey, tomorrowKey, new Date());
-  }, [items, assembledMeals, components, batches]);
+    return urgentShoppingItemsFromComponents(items, assembledMeals, components, catalog, batches, todayKey, tomorrowKey, new Date());
+  }, [items, assembledMeals, components, catalog, batches]);
 
   async function togglePurchased(item: ShoppingListItem) {
     await shoppingListRepo.update({ ...item, purchased: !item.purchased, updatedAt: new Date().toISOString() });
@@ -101,6 +103,14 @@ export default function ComprasPage() {
   }, [items]);
 
   const pendingCount = items.filter((i) => !i.purchased).length;
+
+  // Platos de la semana sin ingredientes utilizables: no se compra nada por ellos hasta completarlos.
+  const incomplete = useMemo(() => {
+    const dates = weekDates(startOfWeek(new Date()));
+    const weekMeals = assembledMeals.filter((m) => dates.includes(m.date));
+    return deriveShoppingListFromComponents(weekMeals, components, catalog, inventoryLive ?? [], batches, new Date()).incomplete;
+  }, [assembledMeals, components, catalog, inventoryLive, batches]);
+  const toReview = useMemo(() => pendingIngredients(catalog).length, [catalog]);
 
   async function handleCopy() {
     await navigator.clipboard.writeText(buildShoppingListShareText(items));
@@ -121,6 +131,19 @@ export default function ComprasPage() {
         <button onClick={handleCopy} style={{ flex: 1, padding: '10px 0', borderRadius: 8, border: '1px solid #2B2724', background: 'transparent' }}>Copiar texto</button>
         <button onClick={handleWhatsApp} style={{ flex: 1, padding: '10px 0', borderRadius: 8, border: '1px solid #2B2724', background: 'transparent' }}>WhatsApp</button>
       </div>
+
+      {incomplete.length > 0 && (
+        <div role="alert" style={{ padding: '10px 12px', borderRadius: 6, background: 'var(--accent-soft)', marginBottom: 14, fontSize: 13.5 }}>
+          <strong>Faltan ingredientes en {incomplete.length === 1 ? 'un plato' : `${incomplete.length} platos`}:</strong>{' '}
+          {incomplete.map((c) => c.name).join(', ')}. No se compra nada por ellos hasta que los completes en Platos.
+        </div>
+      )}
+
+      {toReview > 0 && (
+        <Link href="/ingredientes" style={{ display: 'block', padding: '10px 12px', borderRadius: 6, border: '1px solid #2B2724', marginBottom: 14, fontSize: 13.5, fontWeight: 600 }}>
+          {toReview} ingrediente{toReview === 1 ? '' : 's'} por revisar →
+        </Link>
+      )}
 
       {urgentItems.length > 0 && (
         <div style={{ marginBottom: 18 }}>

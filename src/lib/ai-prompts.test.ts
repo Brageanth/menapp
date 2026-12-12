@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildSuggestionPrompt, isDuplicateName, pickPreparationStyle } from './ai-prompts';
+import { buildSuggestionPrompt, ingredientCatalogBlock, isDuplicateName, pickPreparationStyle } from './ai-prompts';
 
 describe('buildSuggestionPrompt', () => {
   it('es corto, contextual (Colombia) y NO lista nombres existentes', () => {
@@ -13,6 +13,20 @@ describe('buildSuggestionPrompt', () => {
 
   it('incluye el estilo de preparación cuando hay uno', () => {
     expect(buildSuggestionPrompt({ roleLabel: 'verdura', mealContext: '', style: 'ensalada' })).toContain('ensalada');
+  });
+});
+
+describe('ingredientCatalogBlock', () => {
+  it('lista id|nombre, con la regla de mismo producto', () => {
+    const b = ingredientCatalogBlock([{ id: 'a1', name: 'huevo' }]);
+    expect(b).toContain('a1|huevo');
+    expect(b).toContain('mismo producto');
+  });
+
+  it('el prompt de sugerencia lo incluye y ya no pide shoppingName', () => {
+    const p = buildSuggestionPrompt({ roleLabel: 'proteína', mealContext: '', style: null, ingredientsBlock: ingredientCatalogBlock([{ id: 'a1', name: 'huevo' }]) });
+    expect(p).toContain('a1|huevo');
+    expect(p).not.toContain('shoppingName');
   });
 });
 

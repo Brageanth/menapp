@@ -10,6 +10,7 @@ import { shoppingListRepo } from '@/data/repositories/shopping-list-repo';
 import { assembledMealRepo } from '@/data/repositories/assembled-meal-repo';
 import { componentRepo } from '@/data/repositories/component-repo';
 import { componentBatchRepo } from '@/data/repositories/component-batch-repo';
+import { ingredientRepo } from '@/data/repositories/ingredient-repo';
 import { buildDailyNotifications, defaultNotificationSettings, type NotificationSettings } from '@/domain/notification';
 import { daysUntilExpiry, formatDateBadge, formatExpiryLabel, isLowStock, sortByExpiry } from '@/domain/inventory';
 import { urgentShoppingItemsFromComponents } from '@/domain/shopping-list';
@@ -42,6 +43,7 @@ export default function AvisosPage() {
   const meals = useLiveQuery(() => assembledMealRepo.list(), [], []);
   const components = useLiveQuery(() => componentRepo.list(), [], []);
   const batches = useLiveQuery(() => componentBatchRepo.list(), [], []);
+  const catalog = useLiveQuery(() => ingredientRepo.list(), [], []);
   const now = useMemo(() => new Date(), []);
   const [subState, setSubState] = useState<SubState>('checking');
   const [busy, setBusy] = useState(false);
@@ -81,8 +83,8 @@ export default function AvisosPage() {
     const tomorrow = new Date(now);
     tomorrow.setDate(tomorrow.getDate() + 1);
     const tomorrowKey = toDateKey(tomorrow);
-    return urgentShoppingItemsFromComponents(shoppingList, meals, components, batches, todayKey, tomorrowKey, now);
-  }, [shoppingList, meals, components, batches, now]);
+    return urgentShoppingItemsFromComponents(shoppingList, meals, components, catalog, batches, todayKey, tomorrowKey, now);
+  }, [shoppingList, meals, components, catalog, batches, now]);
 
   const expiringItems = useMemo(() => {
     if (!FEATURES.pantry || !settings.notifyExpiring) return [];

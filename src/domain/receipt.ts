@@ -10,6 +10,8 @@ export interface ReceiptItem {
   unitWeight?: number | null;
   confidence: ReceiptItemConfidence;
   expiresAt: string | null;
+  /** Ingrediente del catálogo al que corresponde; se propone por nombre idéntico y se puede cambiar. */
+  ingredientId?: string | null;
 }
 
 export interface Receipt {

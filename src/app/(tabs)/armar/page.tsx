@@ -15,6 +15,8 @@ import { inventoryRepo } from '@/data/repositories/inventory-repo';
 import { componentBatchRepo } from '@/data/repositories/component-batch-repo';
 import { flavorPairRepo } from '@/data/repositories/flavor-pair-repo';
 import { componentRatingRepo } from '@/data/repositories/component-rating-repo';
+import { ingredientRepo } from '@/data/repositories/ingredient-repo';
+import { resolveAiLines, type AiRecipeLine, type Ingredient } from '@/domain/ingredient';
 import { archiveComponent, createComponent, macrosForQuantity, roleLabel, type Component, type Macros, type RoleId } from '@/domain/component';
 import type { InventoryItem } from '@/domain/inventory';
 import type { ComponentBatch } from '@/domain/component-batch';
@@ -94,6 +96,7 @@ function ArmarPageContent() {
   const [showCopy, setShowCopy] = useState(false);
   const [copyTargetDate, setCopyTargetDate] = useState(todayDate());
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
+  const [catalog, setCatalog] = useState<Ingredient[]>([]);
   const [batches, setBatches] = useState<ComponentBatch[]>([]);
   const [flavorPairs, setFlavorPairs] = useState<FlavorPair[]>([]);
   const [ratings, setRatings] = useState<ComponentRating[]>([]);
@@ -119,10 +122,11 @@ function ArmarPageContent() {
       componentBatchRepo.list(),
       flavorPairRepo.list(),
       componentRatingRepo.list(),
+      ingredientRepo.list(),
     ]), []);
 
   const applyLoaded = useCallback(
-    ([allComponents, allTemplates, allMeals, profiles, allPlates, allInventory, allBatches, allPairs, allRatings]: Awaited<ReturnType<typeof loadAll>>) => {
+    ([allComponents, allTemplates, allMeals, profiles, allPlates, allInventory, allBatches, allPairs, allRatings, allCatalog]: Awaited<ReturnType<typeof loadAll>>) => {
       setComponents(allComponents);
       setTemplates(allTemplates);
       setMeals(allMeals);
@@ -132,6 +136,7 @@ function ArmarPageContent() {
       setBatches(allBatches);
       setFlavorPairs(allPairs);
       setRatings(allRatings);
+      setCatalog(allCatalog);
     },
     []
   );
@@ -308,6 +313,7 @@ function ArmarPageContent() {
       slot,
       candidates: components,
       inventory,
+      catalog,
       batches,
       flavorPairs,
       ratings,
@@ -316,7 +322,7 @@ function ArmarPageContent() {
       remainingKcal,
       now: new Date(),
     });
-  }, [suggesting, slot, components, inventory, batches, flavorPairs, ratings, recentlyUsed, meal.entries, slotGoal, macros.kcal]);
+  }, [suggesting, slot, components, inventory, catalog, batches, flavorPairs, ratings, recentlyUsed, meal.entries, slotGoal, macros.kcal]);
 
   function handlePickSuggestion(s: Suggestion) {
     const base = suggesting?.replaceId ? removeEntry(meal, suggesting.replaceId) : meal;
@@ -345,6 +351,7 @@ function ArmarPageContent() {
         entries: meal.entries,
         components,
         inventory,
+        catalog,
         batches,
         flavorPairs,
         ratings,
@@ -439,6 +446,7 @@ function ArmarPageContent() {
         slot: m.slot,
         candidates: nextComponents,
         inventory,
+        catalog,
         batches,
         flavorPairs,
         ratings: updatedRatings,
@@ -463,6 +471,7 @@ function ArmarPageContent() {
       entries: meal.entries,
       components,
       inventory,
+      catalog,
       batches,
       flavorPairs,
       ratings,
@@ -488,7 +497,12 @@ function ArmarPageContent() {
       const res = await fetch('/api/suggest-component', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ role, slot, existingNames }),
+        body: JSON.stringify({
+          role,
+          slot,
+          existingNames,
+          catalog: catalog.filter((i) => !i.mergedInto).map((i) => ({ id: i.id, name: i.name })),
+        }),
       });
       if (!res.ok) return null;
       const s = await res.json();
@@ -503,9 +517,10 @@ function ArmarPageContent() {
         macrosBasis: s.macrosBasis,
         macros: s.macros,
         isCompleteDish: !!s.isCompleteDish,
-        ...(s.shoppingName ? { shoppingName: s.shoppingName as string } : {}),
       };
-      const created = createComponent(crypto.randomUUID(), input);
+      const { lines, created: newIngredients } = resolveAiLines((s.ingredients as AiRecipeLine[]) ?? [], catalog, () => crypto.randomUUID());
+      const created = createComponent(crypto.randomUUID(), { ...input, ingredients: lines });
+      for (const ing of newIngredients) await ingredientRepo.add(ing);
       await componentRepo.add(created);
       return created;
     } catch {
@@ -544,6 +559,7 @@ function ArmarPageContent() {
         templates,
         components: pool,
         inventory,
+        catalog,
         batches,
         flavorPairs,
         ratings,

@@ -5,6 +5,8 @@ import type { Component, ComponentOrigin, MacrosBasis, NewComponentInput, RoleId
 import { SEED_ROLES, portionLooksLikeCount, validateNewComponent } from '@/domain/component';
 import { ALL_SLOTS, SLOT_LABELS, type MealSlot } from '@/domain/meal-slot';
 import { useLockBodyScroll } from '@/hooks/use-lock-body-scroll';
+import type { Ingredient, RecipeLine } from '@/domain/ingredient';
+import { RecipeLinesEditor } from './recipe-lines-editor';
 
 export function ComponentFormSheet({
   initial,
@@ -13,6 +15,7 @@ export function ComponentFormSheet({
   onArchive,
   onClose,
   onBackToDescription,
+  extraIngredients,
 }: {
   initial?: Component;
   prefill?: NewComponentInput;
@@ -20,6 +23,8 @@ export function ComponentFormSheet({
   onArchive?: () => void;
   onClose: () => void;
   onBackToDescription?: () => void;
+  /** Ingredientes propuestos por la IA que aún no están guardados. */
+  extraIngredients?: Ingredient[];
 }) {
   const base = prefill ?? initial;
   const [name, setName] = useState(base?.name ?? '');
@@ -38,15 +43,12 @@ export function ComponentFormSheet({
   const [carbs, setCarbs] = useState(String(base?.macros.carbs ?? ''));
   const [fat, setFat] = useState(String(base?.macros.fat ?? ''));
   const [favorite, setFavorite] = useState(base?.favorite ?? false);
-  const [ingredientsText, setIngredientsText] = useState(
-    base?.ingredients?.map((i) => `${i.quantity} ${i.unit} ${i.name}`).join('\n') ?? ''
-  );
+  const [lines, setLines] = useState<RecipeLine[]>(base?.ingredients ?? []);
   const [stepsText, setStepsText] = useState(base?.steps?.join('\n') ?? '');
   const [showMore, setShowMore] = useState(false);
   const [batchable, setBatchable] = useState(base?.batchable ?? false);
   const [cookedShelfLifeDays, setCookedShelfLifeDays] = useState(String(base?.cookedShelfLifeDays ?? ''));
   const [notes, setNotes] = useState(base?.notes ?? '');
-  const [shoppingName, setShoppingName] = useState(base?.shoppingName ?? '');
   const [errors, setErrors] = useState<string[]>([]);
   const [typicalSlots, setTypicalSlots] = useState<MealSlot[] | undefined>(base?.typicalSlots);
   // Sin control propio en este form (todavía) — se preservan sin cambios para no perder lo que infirió la IA o lo que ya tenía el componente.
@@ -94,18 +96,6 @@ export function ComponentFormSheet({
   const looksLikeCount = portionLooksLikeCount({ macrosBasis, unit, portion: { typical: Number(typical), min: Number(min), max: Number(max), step: Number(step) } });
   const unitLabel = unit || 'unidad';
 
-  function parseIngredients() {
-    return ingredientsText
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .map((line) => {
-        const match = line.match(/^([\d.]+)\s*([a-zA-Zñ%]*)\s+(.+)$/);
-        if (match) return { quantity: Number(match[1]), unit: match[2] || unit, name: match[3] };
-        return { quantity: 1, unit, name: line };
-      });
-  }
-
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const input: NewComponentInput = {
@@ -122,12 +112,10 @@ export function ComponentFormSheet({
       batchable: origin === 'preparado' ? batchable : undefined,
       cookedShelfLifeDays: cookedShelfLifeDays ? Number(cookedShelfLifeDays) : undefined,
       notes: notes.trim() || undefined,
-      ingredients: origin === 'preparado' ? parseIngredients() : undefined,
+      ingredients: lines.filter((l) => l.ingredientId && l.quantity > 0),
       // El formulario no los edita: se conservan para no perder la normalización de la receta.
       recipeBase: origin === 'preparado' ? base?.recipeBase : undefined,
       recipeNote: origin === 'preparado' ? base?.recipeNote : undefined,
-      // "" (no undefined) cuando se vació un nombre que ya existía, para que el borrado también se sincronice.
-      shoppingName: origin === 'simple' && shoppingName.trim() ? shoppingName.trim() : base?.shoppingName ? '' : undefined,
       steps: origin === 'preparado' ? stepsText.split('\n').map((s) => s.trim()).filter(Boolean) : undefined,
       typicalSlots: typicalSlots && typicalSlots.length > 0 ? typicalSlots : undefined,
       flavorProfile,
@@ -291,25 +279,13 @@ export function ComponentFormSheet({
           </div>
         </label>
 
-        {origin === 'simple' && (
-          <label style={labelStyle}>
-            Se compra como (opcional)
-            <input
-              value={shoppingName}
-              onChange={(e) => setShoppingName(e.target.value)}
-              placeholder="ej. huevo"
-              style={inputStyle}
-            />
-            <span style={{ fontSize: 12 }}>Si no se compra con este nombre (huevo frito se compra como huevo). Si lleva varios productos, separalos con coma (lechuga, tomate).</span>
-          </label>
-        )}
+        <div style={labelStyle}>
+          Ingredientes (para una porción típica; también en platos simples)
+          <RecipeLinesEditor lines={lines} extra={extraIngredients} onChange={setLines} />
+        </div>
 
         {origin === 'preparado' && (
           <>
-            <label style={labelStyle}>
-              Ingredientes (uno por línea: cantidad unidad nombre)
-              <textarea value={ingredientsText} onChange={(e) => setIngredientsText(e.target.value)} rows={3} style={{ ...inputStyle, resize: 'vertical' }} />
-            </label>
             <label style={labelStyle}>
               Pasos (uno por línea)
               <textarea value={stepsText} onChange={(e) => setStepsText(e.target.value)} rows={3} style={{ ...inputStyle, resize: 'vertical' }} />

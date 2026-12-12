@@ -4,18 +4,28 @@ interface SuggestionPromptInput {
   mealContext: string;
   /** Tipo de preparación sorteado en código para forzar variedad; null = libre. */
   style: string | null;
+  /** Catálogo de ingredientes ya formateado (`ingredientCatalogBlock`); vacío si no aplica. */
+  ingredientsBlock?: string;
 }
 
 /**
  * Prompt corto y natural a propósito. No lista los nombres existentes: el modelo se ancla en lo que lee
  * y repite el patrón; los repetidos se descartan en código con `isDuplicateName`.
  */
-export function buildSuggestionPrompt({ roleLabel, mealContext, style }: SuggestionPromptInput): string {
+export function buildSuggestionPrompt({ roleLabel, mealContext, style, ingredientsBlock = '' }: SuggestionPromptInput): string {
   const styleHint = style ? `, estilo ${style}` : '';
   return `Estoy en Colombia. Dame una idea simple y rica de "${roleLabel}"${mealContext}${styleHint}, algo que se combine con otras cosas en un plato.
 Si lo único que tiene sentido es un plato completo (base y proteína juntas), marcá "isCompleteDish": true.
-"shoppingName": si el nombre no es lo que se compra en el súper, el producto crudo en singular (ej. "huevo frito" → "huevo"); null si ya se compra con ese nombre.
-Macros realistas (por 100g, o por unidad si se cuenta por piezas), porción típica con mínimo/máximo y paso de ajuste (ej. 10g).`;
+Macros realistas (por 100g, o por unidad si se cuenta por piezas), porción típica con mínimo/máximo y paso de ajuste (ej. 10g).
+"ingredients": TODOS los ingredientes para una porción típica, también si el plato es simple (un huevo frito lleva huevo y aceite).${ingredientsBlock}`;
+}
+
+/** Regla y catálogo para que la IA elija ingredientes por id y no invente variantes. */
+export const INGREDIENT_RULE = `Cada línea de "ingredients" usa un "ingredientId" de la lista; solo si ningún ingrediente de la lista es el mismo producto que se compra en la tienda, devolvé "ingredientId": null y "new" con nombre, categoría y unidad (g, ml o unidad). Mismo ingrediente = mismo producto que se compra en la tienda: "huevo batido" es "huevo" con "prep": "batido"; "pollo" y "jamón" son productos distintos. "prep" es solo texto (batido, picada, en cubos) y nunca cambia lo que se compra. No dejes nada del plato sin ingrediente.`;
+
+export function ingredientCatalogBlock(catalog: { id: string; name: string }[]): string {
+  const list = catalog.map((i) => `${i.id}|${i.name}`).join('\n');
+  return `\n\n${INGREDIENT_RULE}\nIngredientes (id|nombre):\n${list}`;
 }
 
 /** Estilos por rol. Sin entrada = sin restricción. */

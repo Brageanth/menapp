@@ -5,7 +5,10 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { receiptRepo } from '@/data/repositories/receipt-repo';
 import { inventoryRepo } from '@/data/repositories/inventory-repo';
 import { shoppingListRepo } from '@/data/repositories/shopping-list-repo';
-import { markPurchasedByNames } from '@/domain/shopping-list';
+import { ingredientRepo } from '@/data/repositories/ingredient-repo';
+import { findIngredientByName } from '@/domain/ingredient';
+import { IngredientPicker } from '@/components/ingredient-picker';
+import { markPurchasedByIngredients } from '@/domain/shopping-list';
 import { canonicalAmount, UNIT_CHOICES } from '@/domain/quantity';
 import type { Receipt, ReceiptItem } from '@/domain/receipt';
 
@@ -54,7 +57,11 @@ function ConfirmarCapturaContent() {
     async function poll() {
       const r = await receiptRepo.get(receiptId);
       if (ignore || !r) return;
-      const canonical = r.items.map(canonicalItem);
+      const catalog = await ingredientRepo.list();
+      const canonical = r.items.map(canonicalItem).map((it) => ({
+        ...it,
+        ingredientId: it.ingredientId ?? findIngredientByName(catalog, it.name)?.id ?? null,
+      }));
       setReceipt(r);
       setItems(canonical);
       setQuantityDrafts(canonical.map((it) => String(it.quantity)));
@@ -104,6 +111,7 @@ function ConfirmarCapturaContent() {
         name: item.name,
         quantity: item.quantity,
         unit: item.unit,
+        ingredientId: item.ingredientId ?? null,
         ...(item.unitWeight ? { unitWeight: item.unitWeight } : {}),
         location: 'alacena',
         expiresAt: item.expiresAt || null,
@@ -113,7 +121,10 @@ function ConfirmarCapturaContent() {
     await receiptRepo.update({ ...receipt, items, status: 'confirmed' });
 
     const shoppingItems = await shoppingListRepo.list();
-    const updated = markPurchasedByNames(shoppingItems, items.map((i) => i.name));
+    const updated = markPurchasedByIngredients(
+      shoppingItems,
+      items.flatMap((i) => (i.ingredientId ? [i.ingredientId] : [])),
+    );
     const changed = updated.filter((u, i) => u !== shoppingItems[i]);
     await Promise.all(changed.map((i) => shoppingListRepo.update(i)));
 
@@ -306,6 +317,12 @@ function ReceiptItemCard({
           style={{ ...field, flex: 1 }}
         />
       </div>
+      <IngredientPicker
+        value={item.ingredientId ?? null}
+        defaultUnit={item.unit === 'ml' ? 'ml' : item.unit === 'unidad' ? 'unidad' : 'g'}
+        onChange={(ingredientId) => onUpdate({ ingredientId })}
+        placeholder="Ingrediente del catálogo (opcional)"
+      />
       <div style={{ display: 'flex', gap: 8 }}>
         <input
           type="text"

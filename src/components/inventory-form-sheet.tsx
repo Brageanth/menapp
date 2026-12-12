@@ -4,9 +4,12 @@ import { useState } from 'react';
 import type { InventoryItem, InventoryLocation } from '@/domain/inventory';
 import { canonicalAmount, UNIT_CHOICES } from '@/domain/quantity';
 import { useLockBodyScroll } from '@/hooks/use-lock-body-scroll';
+import { resolveIngredientId } from '@/domain/ingredient';
+import { IngredientPicker, useIngredientCatalog } from './ingredient-picker';
 
 export interface InventoryFormValues {
   name: string;
+  ingredientId: string | null;
   /** Siempre en la unidad canónica (g, ml, unidad) — el form convierte kg y L al guardar. */
   quantity: number;
   unit: string;
@@ -35,7 +38,10 @@ export function InventoryFormSheet({
   onDelete?: () => void;
   onClose: () => void;
 }) {
-  const [name, setName] = useState(initial?.name ?? '');
+  const catalog = useIngredientCatalog();
+  const [ingredientId, setIngredientId] = useState<string | null>(initial?.ingredientId ?? null);
+  const pickedName = ingredientId ? catalog.find((i) => i.id === resolveIngredientId(catalog, ingredientId))?.name : undefined;
+  const name = pickedName ?? initial?.name ?? '';
   const start = initialAmount(initial);
   const [quantity, setQuantity] = useState(start.quantity);
   const [unitChoice, setUnitChoice] = useState(start.choice);
@@ -47,13 +53,14 @@ export function InventoryFormSheet({
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!ingredientId && !initial) return;
     const choice = UNIT_CHOICES.find((c) => c.id === unitChoice);
     const entered = Number(quantity) || 0;
     const weight = Number(unitWeight) || 0;
     const showsWeight = unitChoice === 'unidad';
     onSave({
       name: name.trim(),
+      ingredientId,
       quantity: choice ? entered * choice.factor : entered,
       unit: choice ? choice.canonical : unitChoice,
       // Vacío borra el peso que había; fuera de "unidades" el peso guardado no se toca.
@@ -94,13 +101,11 @@ export function InventoryFormSheet({
         <h2 style={{ fontSize: 24 }}>{initial ? 'Editar producto' : 'Nuevo producto'}</h2>
 
         <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, color: '#766F64' }}>
-          Nombre
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
-            autoFocus
-            style={inputStyle}
+          Ingrediente
+          <IngredientPicker
+            value={ingredientId}
+            onChange={setIngredientId}
+            placeholder={initial && !initial.ingredientId ? `${initial.name} (sin asignar)` : 'Buscar o crear'}
           />
         </label>
 

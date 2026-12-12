@@ -6,6 +6,7 @@ import {
   mergeIngredientInto,
   normalizeIngredientName,
   pendingIngredients,
+  resolveAiLines,
   resolveIngredientId,
   searchIngredients,
   type Ingredient,
@@ -135,5 +136,47 @@ describe('pendingIngredients', () => {
   it('solo pendientes no fusionados', () => {
     const catalog = [ing('a', 'A', { status: 'pending' }), ing('b', 'B'), ing('c', 'C', { status: 'pending', mergedInto: 'b' })];
     expect(pendingIngredients(catalog).map((i) => i.id)).toEqual(['a']);
+  });
+});
+
+describe('resolveAiLines', () => {
+  const catalog = [ing('i-huevo', 'huevo', { purchaseUnit: 'unidad' }), ing('i-old', 'cebolla vieja', { mergedInto: 'i-ceb' }), ing('i-ceb', 'cebolla')];
+  let n = 0;
+  const newId = () => `new-${++n}`;
+
+  it('usa el id existente y sigue merged_into', () => {
+    const r = resolveAiLines(
+      [
+        { ingredientId: 'i-huevo', quantity: 2, unit: 'unidad', prep: 'batido', new: null },
+        { ingredientId: 'i-old', quantity: 50, unit: 'g', prep: null, new: null },
+      ],
+      catalog,
+      newId,
+    );
+    expect(r.lines).toEqual([
+      { ingredientId: 'i-huevo', quantity: 2, unit: 'unidad', prep: 'batido' },
+      { ingredientId: 'i-ceb', quantity: 50, unit: 'g' },
+    ]);
+    expect(r.created).toEqual([]);
+  });
+
+  it('crea pendiente lo nuevo; nombre idéntico exacto reutiliza el existente', () => {
+    const r = resolveAiLines(
+      [
+        { ingredientId: null, quantity: 80, unit: 'g', prep: null, new: { name: 'Tocineta', category: 'proteinas', unit: 'g' } },
+        { ingredientId: null, quantity: 1, unit: 'unidad', prep: null, new: { name: 'HUEVO', category: 'proteinas', unit: 'unidad' } },
+        { ingredientId: null, quantity: 20, unit: 'g', prep: null, new: { name: 'tocineta', category: 'proteinas', unit: 'g' } },
+      ],
+      catalog,
+      newId,
+    );
+    expect(r.created).toHaveLength(1);
+    expect(r.created[0]).toMatchObject({ name: 'Tocineta', status: 'pending', purchaseUnit: 'g' });
+    expect(r.lines.map((l) => l.ingredientId)).toEqual([r.created[0].id, 'i-huevo', r.created[0].id]);
+  });
+
+  it('ignora líneas con id desconocido y sin "new"', () => {
+    const r = resolveAiLines([{ ingredientId: 'nope', quantity: 1, unit: 'g', prep: null, new: null }], catalog, newId);
+    expect(r.lines).toEqual([]);
   });
 });
