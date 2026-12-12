@@ -40,7 +40,6 @@ const PREPARATION_STYLES: Record<string, readonly string[]> = {
     'en puré',
     'guisada',
     'gratinada',
-    'encurtida',
     'rellena',
     'en tortilla',
   ],
