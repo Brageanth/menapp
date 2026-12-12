@@ -8,6 +8,7 @@ import type { ShoppingListItem } from '@/domain/shopping-list';
 function toRow(item: ShoppingListItem) {
   return {
     id: item.id,
+    ingredient_id: item.ingredientId,
     name: item.name,
     quantity: item.quantity,
     unit: item.unit,
@@ -20,6 +21,7 @@ function toRow(item: ShoppingListItem) {
 function fromRow(row: Record<string, unknown>): ShoppingListItem {
   return {
     id: row.id as string,
+    ingredientId: (row.ingredient_id as string | null) ?? null,
     name: row.name as string,
     quantity: Number(row.quantity),
     unit: row.unit as string,

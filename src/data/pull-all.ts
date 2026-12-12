@@ -10,6 +10,7 @@ import { savedPlateRepo } from './repositories/saved-plate-repo';
 import { componentBatchRepo } from './repositories/component-batch-repo';
 import { flavorPairRepo } from './repositories/flavor-pair-repo';
 import { componentRatingRepo } from './repositories/component-rating-repo';
+import { ingredientRepo } from './repositories/ingredient-repo';
 import { supabase } from './supabase-client';
 
 /**
@@ -42,6 +43,7 @@ export async function pullAllFromRemote(): Promise<void> {
     componentBatchRepo.pullFromRemote(),
     flavorPairRepo.pullFromRemote(),
     componentRatingRepo.pullFromRemote(),
+    ingredientRepo.pullFromRemote(),
   ]);
 }
 

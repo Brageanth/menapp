@@ -5,6 +5,7 @@ import { createBatch } from './component-batch';
 import { nextAlternative, recentlyUsedComponentIds, suggestComponentsForRole, type SuggestionContext } from './suggestion';
 import { createAssembledMeal, setEntry } from './meal-assembly';
 import type { InventoryItem } from './inventory';
+import type { Ingredient } from './ingredient';
 
 function baseInput(overrides: Partial<NewComponentInput> = {}): NewComponentInput {
   return {
@@ -16,19 +17,26 @@ function baseInput(overrides: Partial<NewComponentInput> = {}): NewComponentInpu
     weightState: 'cocido',
     macrosBasis: 'per100g',
     macros: { kcal: 165, protein: 31, carbs: 0, fat: 3.6 },
+    ingredients: [{ ingredientId: 'ing-generic', quantity: 1, unit: 'g' }],
     ...overrides,
   };
 }
 
-const pollo = createComponent('pollo', baseInput());
-const lentejas = createComponent('lentejas', baseInput({ name: 'Lentejas', macros: { kcal: 116, protein: 9, carbs: 20, fat: 0.4 } }));
-const atun = createComponent('atun', baseInput({ name: 'Atún', macros: { kcal: 130, protein: 28, carbs: 0, fat: 1 }, effort: 'alto' }));
+const CATALOG: Ingredient[] = ['pollo', 'lentejas', 'atun'].map((id) => ({
+  id, name: id, category: 'proteinas' as const, purchaseUnit: 'g' as const, status: 'approved' as const, createdAt: '', updatedAt: '',
+}));
+const withLine = (id: string, quantity = 150) => ({ ingredients: [{ ingredientId: id, quantity, unit: 'g' }] });
+
+const pollo = createComponent('pollo', baseInput(withLine('pollo')));
+const lentejas = createComponent('lentejas', baseInput({ ...withLine('lentejas'), name: 'Lentejas', macros: { kcal: 116, protein: 9, carbs: 20, fat: 0.4 } }));
+const atun = createComponent('atun', baseInput({ ...withLine('atun'), name: 'Atún', macros: { kcal: 130, protein: 28, carbs: 0, fat: 1 }, effort: 'alto' }));
 
 function baseContext(overrides: Partial<SuggestionContext> = {}): SuggestionContext {
   return {
     role: 'proteina',
     candidates: [pollo, lentejas, atun],
     inventory: [],
+    catalog: CATALOG,
     batches: [],
     flavorPairs: [],
     ratings: [],
@@ -53,7 +61,7 @@ describe('suggestComponentsForRole', () => {
   });
 
   it('prioriza lo que vence pronto por encima de todo', () => {
-    const inventory: InventoryItem[] = [{ id: 'i1', name: 'Pollo', quantity: 200, unit: 'g', location: 'nevera', expiresAt: '2026-10-13', updatedAt: '' }];
+    const inventory: InventoryItem[] = [{ id: 'i1', name: 'Pollo', ingredientId: 'pollo', quantity: 200, unit: 'g', location: 'nevera', expiresAt: '2026-10-13', updatedAt: '' }];
     const result = suggestComponentsForRole(baseContext({ inventory, remainingKcal: 100 }));
     expect(result[0].component.id).toBe('pollo');
     expect(result[0].reason).toContain('vence');

@@ -1,5 +1,7 @@
 import type { Component, RoleId } from './component';
-import { macrosForQuantity, purchaseNames } from './component';
+import { macrosForQuantity } from './component';
+import { resolveIngredientId, validLines, type Ingredient } from './ingredient';
+import { scaleIngredients } from './recipe-scaling';
 import type { InventoryItem } from './inventory';
 import { findStock, isExpiringSoon, stockAvailable } from './inventory';
 import { canonicalAmount } from './quantity';
@@ -18,6 +20,7 @@ export interface SuggestionContext {
   slot?: MealSlot;
   candidates: Component[];
   inventory: InventoryItem[];
+  catalog: Ingredient[];
   batches: ComponentBatch[];
   flavorPairs: FlavorPair[];
   ratings: ComponentRating[];
@@ -38,38 +41,40 @@ export interface Suggestion {
   reason: string;
 }
 
-function hasStock(component: Component, inventory: InventoryItem[]): boolean {
-  const names = purchaseNames(component);
-  const typical = canonicalAmount(component.portion.typical, component.unit).quantity / names.length;
-  return names.every((name) => {
-    const have = stockAvailable(inventory, name, component.unit);
-    return have !== null && have > 0 && have >= typical;
+/** ¿Hay en la despensa todo lo que pide la receta para `served`? Cantidad cuando es comparable, algo de stock si no. */
+function hasAllIngredients(component: Component, served: number, inventory: InventoryItem[], catalog: Ingredient[]): boolean {
+  const lines = scaleIngredients({ ...component, ingredients: validLines(component) }, served);
+  if (lines.length === 0) return false;
+  const byId = new Map(catalog.map((i) => [i.id, i]));
+  return lines.every((line) => {
+    const id = resolveIngredientId(catalog, line.ingredientId);
+    const ingredient = byId.get(id);
+    const need = canonicalAmount(line.quantity, line.unit);
+    const have = stockAvailable(inventory, id, need.unit, ingredient?.gramsPerUnit);
+    return have !== null ? have > 0 && have >= need.quantity : findStock(inventory, id).length > 0;
   });
 }
 
 /**
- * ¿Se puede preparar/servir ya con lo que hay? Un lote usable lo resuelve; si no, un componente simple
- * necesita su producto en la despensa y uno preparado todos sus ingredientes (en la cantidad que pide
- * cuando es comparable, o al menos algo cuando la unidad no lo es).
+ * ¿Se puede preparar/servir ya con lo que hay? Un lote usable lo resuelve; si no, hace falta tener en la
+ * despensa todos los ingredientes de la receta (en la cantidad que pide cuando es comparable, o al
+ * menos algo cuando la unidad no lo es).
  */
 export function isComponentAvailable(
   component: Component,
   inventory: InventoryItem[],
+  catalog: Ingredient[],
   batches: ComponentBatch[],
   now: Date
 ): boolean {
   if (usableBatchesForComponent(batches, component.id, now).length > 0) return true;
-  if (component.origin === 'preparado' && component.ingredients && component.ingredients.length > 0) {
-    return component.ingredients.every((ing) => {
-      const have = stockAvailable(inventory, ing.name, ing.unit);
-      return have !== null ? have >= canonicalAmount(ing.quantity, ing.unit).quantity : findStock(inventory, ing.name).length > 0;
-    });
-  }
-  return hasStock(component, inventory);
+  return hasAllIngredients(component, component.portion.typical, inventory, catalog);
 }
 
-function hasExpiringStock(component: Component, inventory: InventoryItem[], now: Date): boolean {
-  return purchaseNames(component).some((name) => findStock(inventory, name).some((stock) => isExpiringSoon(stock, now)));
+function hasExpiringStock(component: Component, inventory: InventoryItem[], catalog: Ingredient[], now: Date): boolean {
+  return validLines(component).some((line) =>
+    findStock(inventory, resolveIngredientId(catalog, line.ingredientId)).some((stock) => isExpiringSoon(stock, now))
+  );
 }
 
 function macroFitScore(component: Component, remainingKcal: number | null): number {
@@ -104,9 +109,9 @@ export function suggestComponentsForRole(ctx: SuggestionContext, limit = 3): Sug
     // Rating neto negativo ("no me gusta") descarta el candidato, no solo lo penaliza.
     if (ratingScore(ctx.ratings, component.id) < 0) continue;
 
-    const expiring = hasExpiringStock(component, ctx.inventory, ctx.now);
+    const expiring = hasExpiringStock(component, ctx.inventory, ctx.catalog, ctx.now);
     const macroFit = macroFitScore(component, ctx.remainingKcal);
-    const inStock = hasStock(component, ctx.inventory) || usableBatchesForComponent(ctx.batches, component.id, ctx.now).length > 0;
+    const inStock = hasAllIngredients(component, component.portion.typical, ctx.inventory, ctx.catalog) || usableBatchesForComponent(ctx.batches, component.id, ctx.now).length > 0;
     const goesWell = ctx.alreadyInMeal.some((otherId) => relationBetween(ctx.flavorPairs, component.id, otherId) === 'bien');
     const flavorOverlap = !goesWell && ctx.alreadyInMeal.some((otherId) => {
       const other = ctx.candidates.find((c) => c.id === otherId);

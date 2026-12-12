@@ -1,5 +1,6 @@
 import type { Component } from './component';
 import type { InventoryItem } from './inventory';
+import type { Ingredient } from './ingredient';
 import type { ComponentBatch } from './component-batch';
 import type { FlavorPair } from './flavor-pair';
 import type { ComponentRating } from './component-rating';
@@ -16,6 +17,7 @@ export interface RerollInput {
   entries: MealComponentEntry[];
   components: Component[];
   inventory: InventoryItem[];
+  catalog: Ingredient[];
   batches: ComponentBatch[];
   flavorPairs: FlavorPair[];
   ratings: ComponentRating[];
@@ -54,6 +56,7 @@ export function rerollMeal(input: RerollInput): RerollResult {
       entries,
       components,
       inventory: input.inventory,
+      catalog: input.catalog,
       batches: input.batches,
       flavorPairs: input.flavorPairs,
       ratings: input.ratings,
@@ -66,7 +69,7 @@ export function rerollMeal(input: RerollInput): RerollResult {
   let entries: MealComponentEntry[];
   if (input.onlyInStock) {
     const available = input.components.filter(
-      (c) => lockedIds.has(c.id) || isComponentAvailable(c, input.inventory, input.batches, input.now)
+      (c) => lockedIds.has(c.id) || isComponentAvailable(c, input.inventory, input.catalog, input.batches, input.now)
     );
     entries = compose(compose(locked, available), input.components);
   } else {

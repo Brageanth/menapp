@@ -24,7 +24,7 @@ function baseInput(overrides: Partial<NewComponentInput> = {}): NewComponentInpu
     macros: { kcal: 130, protein: 2.7, carbs: 28, fat: 0.3 },
     batchable: true,
     cookedShelfLifeDays: 4,
-    ingredients: [{ name: 'arroz crudo', quantity: 500, unit: 'g' }],
+    ingredients: [{ ingredientId: 'ing-arroz', quantity: 500, unit: 'g' }],
     steps: ['Cocinar'],
     ...overrides,
   };

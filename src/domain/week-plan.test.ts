@@ -12,6 +12,7 @@ function baseInput(overrides: Partial<NewComponentInput> = {}): NewComponentInpu
     weightState: 'cocido',
     macrosBasis: 'per100g',
     macros: { kcal: 165, protein: 31, carbs: 0, fat: 3.6 },
+    ingredients: [{ ingredientId: 'ing-generic', quantity: 1, unit: 'g' }],
     ...overrides,
   };
 }
@@ -29,6 +30,7 @@ function baseArgs(): WeekPlanInput {
     templates: [],
     components: [pollo, atun, lentejas, arroz, brocoli],
     inventory: [],
+    catalog: [],
     batches: [],
     flavorPairs: [],
     ratings: [],
@@ -83,7 +85,7 @@ describe('generateWeekPlan', () => {
   it('no mete un segundo plato completo en un rol opcional suelto (ej. perro caliente + pasta carbonara)', () => {
     const perroCaliente = createComponent(
       'perro-caliente',
-      baseInput({ name: 'Perro caliente', roles: ['proteina', 'base'], isCompleteDish: true })
+      baseInput({ name: 'Perro caliente', roles: ['proteina', 'base'], isCompleteDish: true, ingredients: [{ ingredientId: 'perro', quantity: 1, unit: 'g' }] })
     );
     const carbonara = createComponent(
       'carbonara',
@@ -93,7 +95,7 @@ describe('generateWeekPlan', () => {
       ...baseArgs(),
       components: [perroCaliente, carbonara, brocoli],
       inventory: [
-        { id: 'inv-1', name: 'Perro caliente', quantity: 1000, unit: 'g', location: 'nevera', expiresAt: null, updatedAt: '2026-10-12' },
+        { id: 'inv-1', name: 'Perro caliente', ingredientId: 'perro', quantity: 1000, unit: 'g', location: 'nevera', expiresAt: null, updatedAt: '2026-10-12' },
       ],
     });
     for (const r of result) {
@@ -201,12 +203,12 @@ describe('generateWeekPlan', () => {
 
   it('con 5 candidatos y 5 días no repite ninguno aunque uno tenga stock (el ciclo no se cierra en ventana+1)', () => {
     const names = ['Pollo', 'Atún', 'Lentejas', 'Cerdo', 'Res'];
-    const proteins = names.map((name, i) => createComponent(`p${i}`, baseInput({ name })));
+    const proteins = names.map((name, i) => createComponent(`p${i}`, baseInput({ name, ingredients: [{ ingredientId: `ing-p${i}`, quantity: 1, unit: 'g' }] })));
     const result = generateWeekPlan({
       ...baseArgs(),
       dates: ['2026-10-12', '2026-10-13', '2026-10-14', '2026-10-15', '2026-10-16'],
       components: [...proteins, arroz, brocoli],
-      inventory: names.slice(0, 4).map((name, i) => ({ id: `inv-${i}`, name, quantity: 5000, unit: 'g', location: 'nevera' as const, expiresAt: null, updatedAt: '2026-10-12' })),
+      inventory: names.slice(0, 4).map((name, i) => ({ id: `inv-${i}`, name, ingredientId: `ing-p${i}`, quantity: 5000, unit: 'g', location: 'nevera' as const, expiresAt: null, updatedAt: '2026-10-12' })),
     });
     const used = result.map((r) => r.entries.find((e) => proteins.some((p) => p.id === e.componentId))?.componentId);
     expect(new Set(used).size).toBe(5);

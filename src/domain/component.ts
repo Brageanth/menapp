@@ -1,4 +1,4 @@
-import type { Ingredient } from './ingredient';
+import type { RecipeLine } from './ingredient';
 import type { MealSlot } from './meal-slot';
 
 /** Roles iniciales editables por el usuario (semilla) — un componente puede tener varios. */
@@ -75,15 +75,8 @@ export interface Component {
   effort?: Effort;
   cookedShelfLifeDays?: number;
   batchable?: boolean;
-  /**
-   * Solo origin 'simple': qué se compra en el súper para tener este componente cuando no es el mismo
-   * nombre (ej. "Huevo frito" → "huevo"). Si lleva varios productos van separados por coma ("lechuga,
-   * tomate") y la cantidad se reparte en partes iguales. Se asume 1:1 en la unidad del componente.
-   * undefined o "" = se compra con su propio nombre.
-   */
-  shoppingName?: string;
-  /** Solo si origin === 'preparado'. */
-  ingredients?: Ingredient[];
+  /** Qué se compra para este componente (todos, también los simples). Cada línea apunta al catálogo. */
+  ingredients?: RecipeLine[];
   /**
    * Cantidad (en `unit`) que rinden los `ingredients` tal como están escritos. undefined = la porción
    * típica. Solo difiere cuando un ingrediente es indivisible (ej. 1 huevo entero para media porción).
@@ -116,12 +109,6 @@ export function portionLooksLikeCount(c: Pick<Component, 'macrosBasis' | 'unit' 
   return c.macrosBasis === 'per100g' && weighed && c.portion.max > 0 && c.portion.max <= 10;
 }
 
-/** Productos con los que este componente simple aparece en la lista de compras y se busca en la despensa. */
-export function purchaseNames(c: Pick<Component, 'name' | 'shoppingName'>): string[] {
-  const names = (c.shoppingName ?? '').split(',').map((n) => n.trim()).filter(Boolean);
-  return names.length > 0 ? names : [c.name];
-}
-
 /** Cantidad legible con su unidad: "200 g", "1 unidad", "2 unidades". */
 export function formatQuantity(c: Pick<Component, 'unit'>, quantity: number): string {
   const q = Math.round(quantity * 10) / 10;
@@ -147,8 +134,8 @@ export function validateNewComponent(input: NewComponentInput): string[] {
       errors.push('La porción parece un conteo pero los macros están por 100 g. Usá "Por unidad entera" o cargá la porción en gramos.');
     }
   }
-  if (input.origin === 'preparado' && (!input.ingredients || input.ingredients.length === 0)) {
-    errors.push('Un componente preparado necesita al menos un ingrediente.');
+  if (!input.ingredients || input.ingredients.length === 0) {
+    errors.push('Necesita al menos un ingrediente (también los platos simples).');
   }
   if (!input.macros) {
     errors.push('Los macros son obligatorios.');

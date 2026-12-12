@@ -1,6 +1,7 @@
 import type { Component } from './component';
 import { effectiveCoverage, macrosForQuantity } from './component';
 import type { InventoryItem } from './inventory';
+import type { Ingredient } from './ingredient';
 import type { ComponentBatch } from './component-batch';
 import type { FlavorPair } from './flavor-pair';
 import type { ComponentRating } from './component-rating';
@@ -16,6 +17,7 @@ export interface CompleteMealInput {
   entries: MealComponentEntry[];
   components: Component[];
   inventory: InventoryItem[];
+  catalog: Ingredient[];
   batches: ComponentBatch[];
   flavorPairs: FlavorPair[];
   ratings: ComponentRating[];
@@ -61,6 +63,7 @@ export function completeMeal(input: CompleteMealInput): MealComponentEntry[] {
       slot,
       candidates: components,
       inventory: input.inventory,
+      catalog: input.catalog,
       batches: input.batches,
       flavorPairs: input.flavorPairs,
       ratings: input.ratings,

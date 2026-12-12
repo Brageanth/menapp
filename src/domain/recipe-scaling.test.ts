@@ -6,8 +6,8 @@ const base = {
   macrosBasis: 'per100g' as const,
   portion: { typical: 250, min: 100, max: 500, step: 10 },
   ingredients: [
-    { name: 'harina', quantity: 100, unit: 'g' },
-    { name: 'huevo', quantity: 2, unit: 'unidad' },
+    { ingredientId: 'harina', quantity: 100, unit: 'g' },
+    { ingredientId: 'huevo', quantity: 2, unit: 'unidad' },
   ],
 };
 
@@ -41,7 +41,7 @@ describe('scaleIngredients', () => {
 
 describe('formatIngredientQuantity', () => {
   it('redondea gramos a entero y unidades a 0.5', () => {
-    expect(formatIngredientQuantity({ name: 'a', quantity: 33.3, unit: 'g' })).toBe('33 g');
-    expect(formatIngredientQuantity({ name: 'a', quantity: 1.26, unit: 'unidad' })).toBe('1.5 unidad');
+    expect(formatIngredientQuantity({ quantity: 33.3, unit: 'g' })).toBe('33 g');
+    expect(formatIngredientQuantity({ quantity: 1.26, unit: 'unidad' })).toBe('1.5 unidad');
   });
 });

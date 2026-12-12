@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createComponent, type NewComponentInput } from './component';
 import { createDefaultTemplate } from './meal-template';
 import type { InventoryItem } from './inventory';
+import type { Ingredient } from './ingredient';
 import { rerollMeal, type RerollInput } from './meal-reroll';
 
 function input(overrides: Partial<NewComponentInput> = {}): NewComponentInput {
@@ -18,15 +19,22 @@ function input(overrides: Partial<NewComponentInput> = {}): NewComponentInput {
   };
 }
 
-const pollo = createComponent('pollo', input());
-const atun = createComponent('atun', input({ name: 'Atún' }));
-const lentejas = createComponent('lentejas', input({ name: 'Lentejas' }));
-const arroz = createComponent('arroz', input({ name: 'Arroz', roles: ['base'] }));
-const espinaca = createComponent('espinaca', input({ name: 'Espinaca', roles: ['verdura'] }));
+const comp = (id: string, o: Partial<NewComponentInput> = {}) =>
+  createComponent(id, input({ ingredients: [{ ingredientId: id, quantity: 100, unit: 'g' }], ...o }));
+
+const pollo = comp('pollo');
+const atun = comp('atun', { name: 'Atún' });
+const lentejas = comp('lentejas', { name: 'Lentejas' });
+const arroz = comp('arroz', { name: 'Arroz', roles: ['base'] });
+const espinaca = comp('espinaca', { name: 'Espinaca', roles: ['verdura'] });
 const all = [pollo, atun, lentejas, arroz, espinaca];
 
+const catalog: Ingredient[] = ['pollo', 'atun', 'lentejas', 'arroz', 'espinaca'].map((id) => ({
+  id, name: id, category: 'despensa' as const, purchaseUnit: 'g' as const, status: 'approved' as const, createdAt: '', updatedAt: '',
+}));
+
 function stock(name: string): InventoryItem {
-  return { id: name, name, quantity: 1000, unit: 'g', location: 'nevera', expiresAt: null, updatedAt: '2026-10-12' };
+  return { id: name, name, ingredientId: name.toLowerCase(), quantity: 1000, unit: 'g', location: 'nevera', expiresAt: null, updatedAt: '2026-10-12' };
 }
 
 function base(overrides: Partial<RerollInput> = {}): RerollInput {
@@ -40,6 +48,7 @@ function base(overrides: Partial<RerollInput> = {}): RerollInput {
     ],
     components: all,
     inventory: [],
+    catalog,
     batches: [],
     flavorPairs: [],
     ratings: [],

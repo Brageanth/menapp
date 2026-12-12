@@ -13,6 +13,7 @@ function toRow(item: InventoryItem) {
     unit: item.unit,
     // Solo viaja si se definió: el item sin peso por unidad no depende de que exista la columna.
     ...(item.unitWeight !== undefined && { unit_weight: item.unitWeight }),
+    ingredient_id: item.ingredientId,
     location: item.location,
     expires_at: item.expiresAt,
     updated_at: item.updatedAt,
@@ -26,6 +27,7 @@ function fromRow(row: Record<string, unknown>): InventoryItem {
     quantity: Number(row.quantity),
     unit: row.unit as string,
     ...(row.unit_weight != null && { unitWeight: Number(row.unit_weight) }),
+    ingredientId: (row.ingredient_id as string | null) ?? null,
     location: row.location as InventoryItem['location'],
     expiresAt: (row.expires_at as string | null) ?? null,
     updatedAt: row.updated_at as string,
@@ -42,7 +44,7 @@ export const inventoryRepo = {
     await enqueueWrite('inventory_items', 'insert', toRow(item));
   },
 
-  /** Agrega un producto; si ya hay el mismo (aunque cambie plural, acento o unidad) le suma la cantidad. */
+  /** Agrega un producto; si ya hay el mismo (mismo ingrediente, aunque cambie el nombre escrito o la unidad) le suma la cantidad. */
   async addOrMerge(incoming: InventoryItem): Promise<void> {
     const { item, merged } = addToInventory(await db.inventoryItems.toArray(), incoming);
     if (merged) await this.update(item);

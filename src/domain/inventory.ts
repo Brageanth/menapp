@@ -1,4 +1,5 @@
-import { canonicalAmount, convertToUnit, nameCovers, normalizeItemName, roundAmount } from './quantity';
+import { normalizeIngredientName } from './ingredient';
+import { canonicalAmount, convertToUnit, roundAmount } from './quantity';
 
 export type InventoryLocation = 'nevera' | 'alacena';
 
@@ -9,6 +10,8 @@ export interface InventoryItem {
   unit: string;
   /** Gramos por unidad (ej. 3 aguacates de ~200 g) — permite comparar "3 unidades" contra "400 g". */
   unitWeight?: number | null;
+  /** Ingrediente del catálogo al que corresponde; null = todavía sin asignar. */
+  ingredientId: string | null;
   location: InventoryLocation;
   expiresAt: string | null;
   updatedAt: string;
@@ -20,8 +23,15 @@ export function canonicalizeItem(item: InventoryItem): InventoryItem {
   return { ...item, quantity, unit };
 }
 
-function sameProduct(a: Pick<InventoryItem, 'name'>, b: Pick<InventoryItem, 'name'>): boolean {
-  return normalizeItemName(a.name) === normalizeItemName(b.name);
+type ProductKey = Pick<InventoryItem, 'name' | 'ingredientId'>;
+
+/** Clave de identidad: el ingrediente si lo tiene; si no, el nombre escrito tal cual (sin plural ni parecidos). */
+function productKey(item: ProductKey): string {
+  return item.ingredientId ? `id:${item.ingredientId}` : `name:${normalizeIngredientName(item.name)}`;
+}
+
+function sameProduct(a: ProductKey, b: ProductKey): boolean {
+  return productKey(a) === productKey(b);
 }
 
 /** Cantidad de `other` expresada en la unidad de `base`, o null si no hay forma de compararlas. */
@@ -64,7 +74,7 @@ export function addToInventory(items: InventoryItem[], incoming: InventoryItem):
 export function findDuplicateGroups(items: InventoryItem[]): InventoryItem[][] {
   const byName = new Map<string, InventoryItem[][]>();
   for (const item of items) {
-    const key = normalizeItemName(item.name);
+    const key = productKey(item);
     const clusters = byName.get(key) ?? [];
     const home = clusters.find((c) => mergeStock(c[0], item) !== null);
     if (home) home.push(item);
@@ -79,22 +89,23 @@ export function consolidateGroup(group: InventoryItem[]): InventoryItem {
   return group.slice(1).reduce((acc, item) => mergeStock(acc, item) ?? acc, canonicalizeItem(group[0]));
 }
 
-/** Filas de la despensa que cubren `name`: el mismo producto o una variante más específica ("Tomate Chonto" para "tomate"). */
-export function findStock(items: InventoryItem[], name: string): InventoryItem[] {
-  return items.filter((i) => nameCovers(i.name, name));
+/** Filas de la despensa de ese ingrediente. */
+export function findStock(items: InventoryItem[], ingredientId: string): InventoryItem[] {
+  return items.filter((i) => i.ingredientId === ingredientId);
 }
 
 /**
- * Cuánto hay de `name` expresado en la unidad canónica de `unit` (sumando todas sus filas). 0 si no
- * hay nada; null si hay pero en una unidad que no se puede comparar (ej. 3 unidades y se pide en g).
+ * Cuánto hay del ingrediente expresado en la unidad canónica de `unit` (sumando todas sus filas). 0 si
+ * no hay nada; null si hay pero en una unidad que no se puede comparar (ej. 3 unidades y se pide en g,
+ * sin peso por unidad en la fila ni `gramsPerUnit` del ingrediente).
  */
-export function stockAvailable(items: InventoryItem[], name: string, unit: string): number | null {
-  const rows = findStock(items, name);
+export function stockAvailable(items: InventoryItem[], ingredientId: string, unit: string, gramsPerUnit?: number | null): number | null {
+  const rows = findStock(items, ingredientId);
   if (rows.length === 0) return 0;
   let total = 0;
   let comparable = false;
   for (const row of rows) {
-    const q = convertToUnit({ quantity: row.quantity, unit: row.unit }, unit, row.unitWeight);
+    const q = convertToUnit({ quantity: row.quantity, unit: row.unit }, unit, row.unitWeight ?? gramsPerUnit);
     if (q === null) continue;
     total += q;
     comparable = true;

@@ -13,6 +13,7 @@ function input(overrides: Partial<NewComponentInput>): NewComponentInput {
     weightState: 'cocido',
     macrosBasis: 'per100g',
     macros: { kcal: 50, protein: 1, carbs: 10, fat: 0 },
+    ingredients: [{ ingredientId: 'ing-generic', quantity: 1, unit: 'g' }],
     ...overrides,
   };
 }
@@ -25,6 +26,7 @@ function ctx(candidates = [aguapanela, chocolate, banano]): Omit<SuggestionConte
   return {
     candidates,
     inventory: [],
+    catalog: [],
     batches: [],
     flavorPairs: [],
     ratings: [],

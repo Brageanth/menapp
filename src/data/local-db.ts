@@ -11,6 +11,7 @@ import type { SavedPlate } from '@/domain/saved-plate';
 import type { ComponentBatch } from '@/domain/component-batch';
 import type { FlavorPair } from '@/domain/flavor-pair';
 import type { ComponentRating } from '@/domain/component-rating';
+import type { Ingredient } from '@/domain/ingredient';
 
 export interface PendingWrite {
   id: string;
@@ -43,6 +44,7 @@ class MenappDB extends Dexie {
   componentBatches!: Table<ComponentBatch, string>;
   flavorPairs!: Table<FlavorPair, string>;
   componentRatings!: Table<ComponentRating, string>;
+  ingredients!: Table<Ingredient, string>;
 
   constructor() {
     super('menapp');
@@ -85,6 +87,12 @@ class MenappDB extends Dexie {
       recipes: null,
       menuDays: null,
       recipeVersions: null,
+    });
+    // Catálogo de ingredientes: las recetas, la lista de compras y la despensa apuntan a su id.
+    this.version(10).stores({
+      ingredients: 'id, status, mergedInto',
+      shoppingListItems: 'id, category, purchased, ingredientId',
+      inventoryItems: 'id, location, expiresAt, ingredientId',
     });
   }
 }

@@ -23,8 +23,6 @@ function toRow(component: Component) {
     effort: component.effort ?? null,
     cooked_shelf_life_days: component.cookedShelfLifeDays ?? null,
     batchable: component.batchable ?? null,
-    // Solo viaja si se definió ("" lo borra): un componente sin nombre de compra no depende de la columna.
-    ...(component.shoppingName !== undefined && { shopping_name: component.shoppingName || null }),
     ingredients: component.ingredients ?? null,
     // Solo viajan si se definieron: sin ellos no dependen de las columnas nuevas.
     ...(component.recipeBase !== undefined && { recipe_base: component.recipeBase }),
@@ -58,7 +56,6 @@ function fromRow(row: Record<string, unknown>): Component {
     effort: (row.effort as Component['effort'] | null) ?? undefined,
     cookedShelfLifeDays: (row.cooked_shelf_life_days as number | null) ?? undefined,
     batchable: (row.batchable as boolean | null) ?? undefined,
-    ...(row.shopping_name ? { shoppingName: row.shopping_name as string } : {}),
     ingredients: (row.ingredients as Component['ingredients'] | null) ?? undefined,
     recipeBase: (row.recipe_base as number | null) ?? undefined,
     recipeNote: (row.recipe_note as string | null) ?? undefined,
@@ -91,27 +88,6 @@ export const componentRepo = {
   async remove(id: string): Promise<void> {
     await db.components.delete(id);
     await enqueueWrite('components', 'delete', { id });
-  },
-
-  /**
-   * Completa `shoppingName` en la copia local desde el servidor. El pull normal compara updatedAt y
-   * salta las filas con escrituras pendientes; si por cualquier motivo no trajo este campo, la lista de
-   * compras seguiría armándose con el nombre del componente ("Ensalada de lechuga y tomate"). No toca
-   * updatedAt, así que no re-sube nada. Se salta los componentes con una edición local sin enviar.
-   */
-  async refreshShoppingNames(): Promise<void> {
-    const { data, error } = await supabase.from('components').select('id, shopping_name');
-    if (error || !data) return;
-    const pendingIds = new Set(
-      (await db.pendingWrites.toArray()).map((w) => (w.payload as { id?: string }).id).filter((id): id is string => !!id)
-    );
-    for (const row of data) {
-      const remote = (row.shopping_name as string | null) || undefined;
-      const id = row.id as string;
-      if (!remote || pendingIds.has(id)) continue;
-      const local = await db.components.get(id);
-      if (local && local.shoppingName !== remote) await db.components.update(id, { shoppingName: remote });
-    }
   },
 
   async pullFromRemote(): Promise<void> {

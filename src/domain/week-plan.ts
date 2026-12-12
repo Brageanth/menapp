@@ -1,5 +1,6 @@
 import type { Component } from './component';
 import type { InventoryItem } from './inventory';
+import type { Ingredient } from './ingredient';
 import type { ComponentBatch } from './component-batch';
 import type { FlavorPair } from './flavor-pair';
 import type { ComponentRating } from './component-rating';
@@ -24,6 +25,7 @@ export interface WeekPlanInput {
   templates: MealTemplate[];
   components: Component[];
   inventory: InventoryItem[];
+  catalog: Ingredient[];
   batches: ComponentBatch[];
   flavorPairs: FlavorPair[];
   ratings: ComponentRating[];
@@ -77,6 +79,7 @@ export function generateWeekPlan(input: WeekPlanInput): WeekPlanAssignment[] {
         entries: [],
         components,
         inventory: input.inventory,
+        catalog: input.catalog,
         batches: input.batches,
         flavorPairs: input.flavorPairs,
         ratings: input.ratings,
@@ -100,6 +103,7 @@ export function generateWeekPlan(input: WeekPlanInput): WeekPlanAssignment[] {
             candidates: components,
             slot: slots[i],
             inventory: input.inventory,
+            catalog: input.catalog,
             batches: input.batches,
             flavorPairs: input.flavorPairs,
             ratings: input.ratings,

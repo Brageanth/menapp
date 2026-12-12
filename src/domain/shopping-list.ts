@@ -1,13 +1,14 @@
 import type { InventoryItem } from './inventory';
 import { stockAvailable } from './inventory';
-import { canonicalAmount, cleanProductName, convertToUnit, normalizeItemName, roundAmount } from './quantity';
+import { lineAmountInPurchaseUnit, resolveIngredientId, type Ingredient, type IngredientCategory } from './ingredient';
+import { canonicalAmount, roundAmount } from './quantity';
 import type { Component } from './component';
-import { purchaseNames } from './component';
 import type { AssembledMeal } from './meal-assembly';
 import type { ComponentBatch } from './component-batch';
 import { usableBatchesForComponent } from './component-batch';
+import { scaleIngredients } from './recipe-scaling';
 
-export type ShoppingCategory = 'verduras' | 'proteinas' | 'despensa' | 'otros';
+export type ShoppingCategory = IngredientCategory;
 
 export const CATEGORY_LABELS: Record<ShoppingCategory, string> = {
   verduras: 'Verduras',
@@ -18,6 +19,8 @@ export const CATEGORY_LABELS: Record<ShoppingCategory, string> = {
 
 export interface ShoppingListItem {
   id: string;
+  /** null = fila vieja sin ingrediente: se descarta en la próxima reconciliación. */
+  ingredientId: string | null;
   name: string;
   quantity: number;
   unit: string;
@@ -26,99 +29,108 @@ export interface ShoppingListItem {
   updatedAt: string;
 }
 
-// Palabras completas ya normalizadas (sin acento, en singular): "res" no debe aparecer en "fresa".
-const CATEGORY_KEYWORDS: Record<ShoppingCategory, string[]> = {
-  proteinas: [
-    'pollo', 'pechuga', 'carne', 'res', 'cerdo', 'pescado', 'atun', 'tilapia', 'salmon', 'camaron', 'huevo',
-    'lenteja', 'frijol', 'garbanzo', 'tofu', 'chorizo', 'salchicha', 'jamon', 'churrasco', 'lomo', 'tocino', 'panceta',
-  ],
-  verduras: [
-    'tomate', 'cebolla', 'lechuga', 'zanahoria', 'papa', 'platano', 'aguacate', 'brocoli', 'espinaca', 'pimenton', 'ajo',
-    'pepino', 'apio', 'repollo', 'coliflor', 'champinon', 'perejil', 'cilantro', 'fruta', 'banano', 'mango', 'mandarina',
-    'naranja', 'guanabana', 'manzana', 'pina', 'fresa', 'uva', 'limon', 'papaya', 'melon', 'sandia', 'arandano', 'mora', 'pera', 'durazno',
-  ],
-  despensa: ['arroz', 'pasta', 'aceite', 'harina', 'sal', 'azucar', 'leche', 'queso', 'pan', 'avena', 'enlatado', 'cereal', 'mantequilla', 'yogur', 'yogurt', 'crema', 'ravioli', 'salsa'],
-  otros: [],
-};
-
-export function guessCategory(name: string): ShoppingCategory {
-  const words = normalizeItemName(name).split(' ');
-  for (const cat of ['proteinas', 'verduras', 'despensa'] as ShoppingCategory[]) {
-    if (CATEGORY_KEYWORDS[cat].some((kw) => words.includes(kw))) return cat;
-  }
-  return 'otros';
-}
-
 export interface DerivedShoppingItem {
+  ingredientId: string;
   name: string;
   quantity: number;
   unit: string;
   category: ShoppingCategory;
 }
 
-/**
- * G1: lo que falta comprar para las comidas armadas con componentes (Armar). Si el componente ya
- * tiene un lote usable (disponible/congelado, sin vencer), se asume cubierto y no se compra; un
- * componente simple pesa por sí mismo y uno preparado aporta sus ingredientes crudos (una sola vez
- * aunque se use en varias comidas — aproximación: la receta del componente ya representa lo que
- * hace falta comprar para una tanda).
- */
-export function deriveShoppingListFromComponents(
-  meals: AssembledMeal[],
-  components: Component[],
-  inventory: InventoryItem[],
-  batches: ComponentBatch[],
-  now: Date
-): DerivedShoppingItem[] {
-  const componentMap = new Map(components.map((c) => [c.id, c]));
-  const needed = new Map<string, { quantity: number; unit: string; name: string }>();
+export interface ShoppingDerivation {
+  items: DerivedShoppingItem[];
+  /** Platos armados cuya receta no tiene ingredientes utilizables: no se compra nada por ellos hasta completarlos. */
+  incomplete: Component[];
+}
+
+interface Need {
+  ingredient: Ingredient;
+  unit: string;
+  quantity: number;
+}
+
+function needKey(ingredientId: string, unit: string): string {
+  return `${ingredientId}|${unit}`;
+}
+
+/** Componentes activos que se necesitan comprar: sin lote usable y, si es preparado, una sola vez. */
+function componentsToBuy(meals: AssembledMeal[], componentMap: Map<string, Component>, batches: ComponentBatch[], now: Date) {
+  const result: { component: Component; served: number }[] = [];
   const preparadoHandled = new Set<string>();
-
-  function addNeeded(name: string, quantity: number, rawUnit: string) {
-    const key = normalizeItemName(name);
-    const amount = canonicalAmount(quantity, rawUnit);
-    const existing = needed.get(key);
-    // Misma unidad canónica ("0.5 kg" + "200 g") se suma; si no se pueden comparar, gana la primera.
-    const addable = existing ? convertToUnit(amount, existing.unit) : amount.quantity;
-    needed.set(key, {
-      name: existing?.name ?? cleanProductName(name),
-      unit: existing?.unit ?? amount.unit,
-      quantity: (existing?.quantity ?? 0) + (addable ?? amount.quantity),
-    });
-  }
-
   for (const meal of meals) {
     for (const entry of meal.entries) {
       const component = componentMap.get(entry.componentId);
-      if (!component) continue;
+      if (!component || component.status === 'archived') continue;
       if (usableBatchesForComponent(batches, component.id, now).length > 0) continue;
-
-      if (component.origin === 'simple') {
-        const names = purchaseNames(component);
-        for (const name of names) addNeeded(name, entry.quantity / names.length, component.unit);
-      } else if (!preparadoHandled.has(component.id)) {
+      if (component.origin === 'preparado') {
+        if (preparadoHandled.has(component.id)) continue;
         preparadoHandled.add(component.id);
-        for (const ing of component.ingredients ?? []) addNeeded(ing.name, ing.quantity, ing.unit);
       }
+      result.push({ component, served: entry.quantity });
     }
-  }
-
-  const result: DerivedShoppingItem[] = [];
-  for (const ing of needed.values()) {
-    // Sin stock comparable (ej. hay "3 unidades" y se pide en g) no se descuenta nada: mejor comprar de más.
-    const have = stockAvailable(inventory, ing.name, ing.unit) ?? 0;
-    const missingQty = roundAmount(ing.quantity - have);
-    if (missingQty > 0) result.push({ name: ing.name, quantity: missingQty, unit: ing.unit, category: guessCategory(ing.name) });
   }
   return result;
 }
 
+function ingredientsById(catalog: Ingredient[]): (id: string) => Ingredient | undefined {
+  const byId = new Map(catalog.map((i) => [i.id, i]));
+  return (id) => byId.get(resolveIngredientId(catalog, id));
+}
+
+/**
+ * G1: lo que falta comprar para las comidas armadas con componentes (Armar). Todo sale de las líneas de
+ * receta de cada plato (también los simples): se agrupa por ingrediente del catálogo y nunca por texto.
+ * Un componente con un lote usable se asume cubierto; un preparado aporta su receta una sola vez aunque
+ * se use en varias comidas; los archivados no cuentan. Las cantidades se suman en la unidad de compra
+ * del ingrediente cuando se pueden comparar (usando sus gramos por unidad); si no, quedan en filas
+ * aparte en vez de sumarse a ciegas. Un plato sin ingredientes nunca se compra por su nombre: se
+ * devuelve en `incomplete`.
+ */
+export function deriveShoppingListFromComponents(
+  meals: AssembledMeal[],
+  components: Component[],
+  catalog: Ingredient[],
+  inventory: InventoryItem[],
+  batches: ComponentBatch[],
+  now: Date
+): ShoppingDerivation {
+  const componentMap = new Map(components.map((c) => [c.id, c]));
+  const lookup = ingredientsById(catalog);
+  const needed = new Map<string, Need>();
+  const incomplete = new Map<string, Component>();
+
+  for (const { component, served } of componentsToBuy(meals, componentMap, batches, now)) {
+    const lines = scaleIngredients(component, served);
+    let usable = 0;
+    for (const line of lines) {
+      const ingredient = lookup(line.ingredientId);
+      if (!ingredient) continue;
+      usable++;
+      const converted = lineAmountInPurchaseUnit(line, ingredient);
+      const amount = converted !== null ? { quantity: converted, unit: ingredient.purchaseUnit } : canonicalAmount(line.quantity, line.unit);
+      const key = needKey(ingredient.id, amount.unit);
+      const existing = needed.get(key);
+      needed.set(key, { ingredient, unit: amount.unit, quantity: roundAmount((existing?.quantity ?? 0) + amount.quantity) });
+    }
+    if (usable === 0) incomplete.set(component.id, component);
+  }
+
+  const items: DerivedShoppingItem[] = [];
+  for (const { ingredient, unit, quantity } of needed.values()) {
+    // Sin stock comparable (ej. hay "3 unidades" y se pide en g) no se descuenta nada: mejor comprar de más.
+    const have = stockAvailable(inventory, ingredient.id, unit, ingredient.gramsPerUnit) ?? 0;
+    const missing = roundAmount(quantity - have);
+    if (missing > 0) items.push({ ingredientId: ingredient.id, name: ingredient.name, quantity: missing, unit, category: ingredient.category });
+  }
+  return { items, incomplete: [...incomplete.values()] };
+}
+
 /** G2: al confirmar una factura, lo que ya se compró deja de hacer falta en la lista. */
-export function markPurchasedByNames(items: ShoppingListItem[], purchasedNames: string[]): ShoppingListItem[] {
+export function markPurchasedByIngredients(items: ShoppingListItem[], ingredientIds: string[]): ShoppingListItem[] {
   const now = new Date().toISOString();
-  const purchasedKeys = new Set(purchasedNames.map(normalizeItemName));
+  const bought = new Set(ingredientIds);
   return items.map((item) =>
-    !item.purchased && purchasedKeys.has(normalizeItemName(item.name)) ? { ...item, purchased: true, updatedAt: now } : item
+    !item.purchased && item.ingredientId && bought.has(item.ingredientId) ? { ...item, purchased: true, updatedAt: now } : item
   );
 }
 
@@ -135,39 +147,27 @@ export function urgentShoppingItemsFromComponents(
   items: ShoppingListItem[],
   meals: AssembledMeal[],
   components: Component[],
+  catalog: Ingredient[],
   batches: ComponentBatch[],
   todayDateKey: string,
   tomorrowDateKey: string,
   now: Date
 ): UrgentShoppingItem[] {
   const componentMap = new Map(components.map((c) => [c.id, c]));
+  const soon = meals.filter((m) => m.date === todayDateKey || m.date === tomorrowDateKey);
   const neededBy = new Map<string, string>();
 
-  for (const meal of meals) {
-    if (meal.date !== todayDateKey && meal.date !== tomorrowDateKey) continue;
-    for (const entry of meal.entries) {
-      const component = componentMap.get(entry.componentId);
-      if (!component) continue;
-      if (usableBatchesForComponent(batches, component.id, now).length > 0) continue;
-
-      if (component.origin === 'simple') {
-        for (const name of purchaseNames(component)) {
-          const key = normalizeItemName(name);
-          if (!neededBy.has(key)) neededBy.set(key, component.name);
-        }
-      } else {
-        for (const ing of component.ingredients ?? []) {
-          const key = normalizeItemName(ing.name);
-          if (!neededBy.has(key)) neededBy.set(key, component.name);
-        }
-      }
+  for (const { component } of componentsToBuy(soon, componentMap, batches, now)) {
+    for (const line of component.ingredients ?? []) {
+      const id = resolveIngredientId(catalog, line.ingredientId);
+      if (!neededBy.has(id)) neededBy.set(id, component.name);
     }
   }
 
   const result: UrgentShoppingItem[] = [];
   for (const item of items) {
-    if (item.purchased) continue;
-    const neededFor = neededBy.get(normalizeItemName(item.name));
+    if (item.purchased || !item.ingredientId) continue;
+    const neededFor = neededBy.get(item.ingredientId);
     if (neededFor) result.push({ ...item, neededFor });
   }
   return result;
@@ -178,35 +178,37 @@ export function reconcileShoppingList(
   existing: ShoppingListItem[]
 ): { toAdd: ShoppingListItem[]; toUpdate: ShoppingListItem[]; toRemove: string[] } {
   const now = new Date().toISOString();
-  // Si ya quedaron filas repetidas del mismo producto ("huevo" y "huevos"), sobrevive una sola: la
-  // pendiente si hay (una comprada no cubre lo que falta), si no la primera.
-  const existingByName = new Map<string, ShoppingListItem>();
-  const repeated: string[] = [];
+  const keyOf = (i: { ingredientId: string | null; unit: string }) => (i.ingredientId ? needKey(i.ingredientId, i.unit) : null);
+
+  // Filas repetidas del mismo ingrediente y unidad: sobrevive una sola — la pendiente si hay (una
+  // comprada no cubre lo que falta), si no la primera. Las filas sin ingrediente son legado: se descartan.
+  const keptByKey = new Map<string, ShoppingListItem>();
+  const toRemove: string[] = [];
   for (const e of existing) {
-    const key = normalizeItemName(e.name);
-    const kept = existingByName.get(key);
-    if (!kept) existingByName.set(key, e);
+    const key = keyOf(e);
+    if (!key) {
+      toRemove.push(e.id);
+      continue;
+    }
+    const kept = keptByKey.get(key);
+    if (!kept) keptByKey.set(key, e);
     else if (kept.purchased && !e.purchased) {
-      repeated.push(kept.id);
-      existingByName.set(key, e);
-    } else repeated.push(e.id);
+      toRemove.push(kept.id);
+      keptByKey.set(key, e);
+    } else toRemove.push(e.id);
   }
-  const derivedKeys = new Set(derived.map((d) => normalizeItemName(d.name)));
+  const derivedKeys = new Set(derived.map((d) => needKey(d.ingredientId, d.unit)));
+  for (const [key, row] of keptByKey) if (!derivedKeys.has(key)) toRemove.push(row.id);
 
   const toAdd: ShoppingListItem[] = [];
   const toUpdate: ShoppingListItem[] = [];
   for (const d of derived) {
-    const key = normalizeItemName(d.name);
-    const match = existingByName.get(key);
+    const match = keptByKey.get(needKey(d.ingredientId, d.unit));
     if (!match) {
-      toAdd.push({ id: crypto.randomUUID(), name: d.name, quantity: d.quantity, unit: d.unit, category: d.category, purchased: false, updatedAt: now });
-    } else if (match.name !== d.name || match.quantity !== d.quantity || match.unit !== d.unit || match.category !== d.category) {
-      toUpdate.push({ ...match, name: d.name, quantity: d.quantity, unit: d.unit, category: d.category, updatedAt: now });
+      toAdd.push({ id: crypto.randomUUID(), ingredientId: d.ingredientId, name: d.name, quantity: d.quantity, unit: d.unit, category: d.category, purchased: false, updatedAt: now });
+    } else if (match.name !== d.name || match.quantity !== d.quantity || match.category !== d.category) {
+      toUpdate.push({ ...match, name: d.name, quantity: d.quantity, category: d.category, updatedAt: now });
     }
   }
-  const toRemove = [
-    ...existing.filter((e) => !derivedKeys.has(normalizeItemName(e.name))).map((e) => e.id),
-    ...repeated.filter((id) => derivedKeys.has(normalizeItemName(existing.find((e) => e.id === id)!.name))),
-  ];
-  return { toAdd, toUpdate, toRemove };
+  return { toAdd, toUpdate, toRemove: [...new Set(toRemove)] };
 }

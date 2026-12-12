@@ -12,6 +12,7 @@ function input(overrides: Partial<NewComponentInput> = {}): NewComponentInput {
     weightState: 'cocido',
     macrosBasis: 'per100g',
     macros: { kcal: 165, protein: 31, carbs: 0, fat: 3.6 },
+    ingredients: [{ ingredientId: 'ing-generic', quantity: 1, unit: 'g' }],
     ...overrides,
   };
 }

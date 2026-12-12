@@ -22,6 +22,7 @@ function baseInput(overrides: Partial<NewComponentInput> = {}): NewComponentInpu
     weightState: 'cocido',
     macrosBasis: 'per100g',
     macros: { kcal: 165, protein: 31, carbs: 0, fat: 3.6 },
+    ingredients: [{ ingredientId: 'ing-pollo', quantity: 150, unit: 'g' }],
     ...overrides,
   };
 }
@@ -44,9 +45,10 @@ describe('validateNewComponent', () => {
     expect(errors).toContain('La porción típica debe estar entre el mínimo y el máximo.');
   });
 
-  it('exige ingredientes si el origen es preparado', () => {
-    const errors = validateNewComponent(baseInput({ origin: 'preparado', ingredients: [] }));
-    expect(errors).toContain('Un componente preparado necesita al menos un ingrediente.');
+  it('exige ingredientes en todos los platos, también los simples', () => {
+    const expected = 'Necesita al menos un ingrediente (también los platos simples).';
+    expect(validateNewComponent(baseInput({ origin: 'simple', ingredients: [] }))).toContain(expected);
+    expect(validateNewComponent(baseInput({ origin: 'preparado', ingredients: undefined }))).toContain(expected);
   });
 
   it('rechaza macros negativos', () => {
@@ -72,7 +74,7 @@ describe('createComponent', () => {
       'c2',
       baseInput({
         origin: 'preparado',
-        ingredients: [{ name: 'arroz', quantity: 200, unit: 'g' }],
+        ingredients: [{ ingredientId: 'ing-arroz', quantity: 200, unit: 'g' }],
         steps: ['Cocinar arroz'],
         batchable: true,
         cookedShelfLifeDays: 4,
