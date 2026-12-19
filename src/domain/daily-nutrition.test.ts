@@ -29,10 +29,10 @@ describe('dailyNutritionFromMeals', () => {
     expect(totals.hasData).toBe(true);
   });
 
-  it('cuenta los 5 slots sin armar cuando no hay ninguna comida', () => {
+  it('cuenta los 4 slots sin armar cuando no hay ninguna comida', () => {
     const totals = dailyNutritionFromMeals([], [pollo]);
     expect(totals.hasData).toBe(false);
-    expect(totals.slotsWithoutData).toBe(5);
+    expect(totals.slotsWithoutData).toBe(4);
     expect(totals.coveredFraction).toBe(0);
   });
 
@@ -40,7 +40,7 @@ describe('dailyNutritionFromMeals', () => {
     const meal = createAssembledMeal('m1', '2026-10-12', 'A');
     const totals = dailyNutritionFromMeals([meal], [pollo]);
     expect(totals.hasData).toBe(false);
-    expect(totals.slotsWithoutData).toBe(5);
+    expect(totals.slotsWithoutData).toBe(4);
   });
 
   it('coveredFraction suma el peso de los slots cubiertos', () => {
@@ -49,7 +49,17 @@ describe('dailyNutritionFromMeals', () => {
     let c = createAssembledMeal('m2', '2026-10-12', 'C');
     c = setEntry(c, 'pollo', 150);
     const totals = dailyNutritionFromMeals([a, c], [pollo]);
-    expect(totals.coveredFraction).toBeCloseTo(0.35 + 0.2);
-    expect(totals.slotsWithoutData).toBe(3);
+    expect(totals.coveredFraction).toBeCloseTo(0.35 + 0.25);
+    expect(totals.slotsWithoutData).toBe(2);
+  });
+});
+
+describe('dailyNutritionFromMeals · M legacy', () => {
+  it('ignora una comida histórica con slot M (ya no existe)', () => {
+    const legacy = { ...createAssembledMeal('m0', '2026-10-12', 'A'), slot: 'M' as never };
+    const withEntry = setEntry(legacy, 'pollo', 150);
+    const totals = dailyNutritionFromMeals([withEntry], [pollo]);
+    expect(totals.hasData).toBe(false);
+    expect(totals.kcal).toBe(0);
   });
 });

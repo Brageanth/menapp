@@ -129,3 +129,31 @@ describe('sizeMeals', () => {
     });
   });
 });
+
+describe('sizeMeals · rangos por comida', () => {
+  const meals = [[
+    { componentId: 'pollo', quantity: 150, locked: false },
+    { componentId: 'arroz', quantity: 150, locked: false },
+    { componentId: 'brocoli', quantity: 100, locked: false },
+  ]];
+
+  it('una comida no pasa de su máximo de kcal aunque la meta del día pida más', () => {
+    const range = { kcal: { min: 350, max: 650 }, protein: null, carbs: null, fat: null };
+    const result = sizeMeals({ meals, components: all, target: { kcal: 1500, protein: null, carbs: null, fat: null }, mealRanges: [range] });
+    expect(result.totals.kcal).toBeLessThanOrEqual(660);
+  });
+
+  it('una comida no baja de su mínimo de kcal aunque la meta del día pida menos', () => {
+    const range = { kcal: { min: 600, max: 900 }, protein: null, carbs: null, fat: null };
+    const result = sizeMeals({ meals, components: all, target: { kcal: 300, protein: null, carbs: null, fat: null }, mealRanges: [range] });
+    expect(result.totals.kcal).toBeGreaterThanOrEqual(570);
+  });
+
+  it('respeta el máximo de grasa de la comida', () => {
+    const grasoso = [[{ componentId: 'perro', quantity: 3, locked: false }]];
+    const range = { kcal: null, protein: null, carbs: null, fat: { min: 5, max: 20 } };
+    const result = sizeMeals({ meals: grasoso, components: all, target: { kcal: 900, protein: null, carbs: null, fat: null }, mealRanges: [range] });
+    expect(result.totals.fat).toBeLessThanOrEqual(20);
+  });
+});
+

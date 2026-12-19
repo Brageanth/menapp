@@ -39,9 +39,10 @@ import {
   type MealComponentEntry,
 } from '@/domain/meal-assembly';
 import { createSavedPlate, filterSavedPlates, applyPlateToMeal, type SavedPlate } from '@/domain/saved-plate';
-import { SLOT_KCAL_WEIGHTS, SLOT_LABELS, type MealSlot } from '@/domain/meal-slot';
+import { ALL_SLOTS, SLOT_KCAL_WEIGHTS, SLOT_LABELS, type MealSlot } from '@/domain/meal-slot';
 import { startOfWeek, toDateKey, todayDate, weekDates } from '@/domain/date';
-import { DEFAULT_MACRO_GOAL } from '@/domain/macro-goal';
+import { mealRangeFor, mealRangeViolations } from '@/domain/meal-range';
+import { MealRangeAlert } from '@/components/meal-range-alert';
 import type { Profile } from '@/domain/profile';
 
 const ComponentPickerSheet = dynamic(() => import('@/components/component-picker-sheet').then((m) => m.ComponentPickerSheet));
@@ -50,7 +51,7 @@ const SuggestionSheet = dynamic(() => import('@/components/suggestion-sheet').th
 const GenerateWeekSheet = dynamic(() => import('@/components/generate-week-sheet').then((m) => m.GenerateWeekSheet));
 const SavedPlateSheet = dynamic(() => import('@/components/saved-plate-sheet').then((m) => m.SavedPlateSheet));
 
-const SLOTS: MealSlot[] = ['D', 'M', 'A', 'O', 'C'];
+const SLOTS: MealSlot[] = ALL_SLOTS;
 
 
 /** Lo que ya salió al rollear una comida (para no repetirlo) y las versiones anteriores (para volver atrás). */
@@ -167,17 +168,18 @@ function ArmarPageContent() {
 
   const macros = useMemo(() => mealMacros(meal, components), [meal, components]);
 
-  const slotGoal = useMemo(() => {
-    if (!profile?.kcalTarget) return null;
-    const kcalTarget = profile.kcalTarget * SLOT_KCAL_WEIGHTS[slot];
-    return {
-      kcalTarget,
-      proteinMinTarget: profile.proteinTarget ? profile.proteinTarget * SLOT_KCAL_WEIGHTS[slot] : null,
-      carbsTarget: profile.carbsTarget ? profile.carbsTarget * SLOT_KCAL_WEIGHTS[slot] : null,
-      fatTarget: profile.fatTarget ? profile.fatTarget * SLOT_KCAL_WEIGHTS[slot] : null,
-      ...DEFAULT_MACRO_GOAL,
-    };
-  }, [profile, slot]);
+  const dayTarget = useMemo<MacroTarget | null>(
+    () =>
+      profile?.kcalTarget
+        ? { kcal: profile.kcalTarget, protein: profile.proteinTarget, carbs: profile.carbsTarget, fat: profile.fatTarget }
+        : null,
+    [profile]
+  );
+
+  /** kcal y rango min/max de macros de ESTA comida, repartidos desde la meta diaria. */
+  const slotKcalTarget = dayTarget?.kcal ? dayTarget.kcal * SLOT_KCAL_WEIGHTS[slot] : null;
+  const slotRange = useMemo(() => (dayTarget ? mealRangeFor(dayTarget, slot) : null), [dayTarget, slot]);
+  const rangeViolations = useMemo(() => (slotRange && meal.entries.length > 0 ? mealRangeViolations(macros, slotRange) : []), [slotRange, macros, meal.entries.length]);
 
   const dayTotals = useMemo(() => {
     const dayMeals = meals.filter((m) => m.date === date);
@@ -189,14 +191,6 @@ function ArmarPageContent() {
       { kcal: 0, protein: 0, carbs: 0, fat: 0 }
     );
   }, [meals, date, components]);
-
-  const dayTarget = useMemo<MacroTarget | null>(
-    () =>
-      profile?.kcalTarget
-        ? { kcal: profile.kcalTarget, protein: profile.proteinTarget, carbs: profile.carbsTarget, fat: profile.fatTarget }
-        : null,
-    [profile]
-  );
 
   async function persist(next: AssembledMeal) {
     const exists = meals.some((m) => m.id === next.id);
@@ -234,7 +228,7 @@ function ArmarPageContent() {
   /** Dimensiona las porciones de esta comida para que el DÍA completo cumpla la meta. */
   function sizeForDay(entries: MealComponentEntry[]): MealComponentEntry[] {
     if (!dayTarget) return entries;
-    return sizeMeals({ meals: [entries], components, target: dayTarget, fixed: otherMealsMacros() }).meals[0];
+    return sizeMeals({ meals: [entries], components, target: dayTarget, fixed: otherMealsMacros(), mealRanges: [slotRange] }).meals[0];
   }
 
   function handleAdjust() {
@@ -307,7 +301,7 @@ function ArmarPageContent() {
 
   const suggestions = useMemo(() => {
     if (!suggesting) return [];
-    const remainingKcal = slotGoal?.kcalTarget ? slotGoal.kcalTarget - macros.kcal : null;
+    const remainingKcal = slotKcalTarget ? slotKcalTarget - macros.kcal : null;
     return suggestComponentsForRole({
       role: suggesting.role,
       slot,
@@ -320,9 +314,11 @@ function ArmarPageContent() {
       recentlyUsedComponentIds: recentlyUsed,
       alreadyInMeal: meal.entries.filter((e) => e.componentId !== suggesting.replaceId).map((e) => e.componentId),
       remainingKcal,
+      mealRange: slotRange,
+      mealSoFar: macros,
       now: new Date(),
     });
-  }, [suggesting, slot, components, inventory, catalog, batches, flavorPairs, ratings, recentlyUsed, meal.entries, slotGoal, macros.kcal]);
+  }, [suggesting, slot, components, inventory, catalog, batches, flavorPairs, ratings, recentlyUsed, meal.entries, slotKcalTarget, slotRange, macros]);
 
   function handlePickSuggestion(s: Suggestion) {
     const base = suggesting?.replaceId ? removeEntry(meal, suggesting.replaceId) : meal;
@@ -357,7 +353,8 @@ function ArmarPageContent() {
         ratings,
         recentlyUsedComponentIds: recentlyUsed,
         alreadyTriedIds: new Set(tried),
-        slotKcalTarget: slotGoal?.kcalTarget ?? null,
+        slotKcalTarget,
+        mealRange: slotRange,
         onlyInStock,
         now: new Date(),
       });
@@ -437,8 +434,8 @@ function ArmarPageContent() {
         const c = nextComponents.find((comp) => comp.id === e.componentId);
         return c ? sum + macrosForQuantity(c, e.quantity).kcal : sum;
       }, 0);
-      const slotKcalTarget = profile?.kcalTarget ? profile.kcalTarget * SLOT_KCAL_WEIGHTS[m.slot] : null;
-      const remainingKcal = slotKcalTarget != null ? slotKcalTarget - macrosSoFar : null;
+      const mealSlotKcalTarget = profile?.kcalTarget ? profile.kcalTarget * SLOT_KCAL_WEIGHTS[m.slot] : null;
+      const remainingKcal = mealSlotKcalTarget != null ? mealSlotKcalTarget - macrosSoFar : null;
       const recentlyUsedForMeal = recentlyUsedComponentIds(meals, m.date, 3, m.id);
 
       const [replacement] = suggestComponentsForRole({
@@ -476,7 +473,8 @@ function ArmarPageContent() {
       flavorPairs,
       ratings,
       recentlyUsedComponentIds: recentlyUsed,
-      slotKcalTarget: slotGoal?.kcalTarget ?? null,
+      slotKcalTarget,
+        mealRange: slotRange,
       onlyRequired: false,
       now: new Date(),
     });
@@ -492,7 +490,7 @@ function ArmarPageContent() {
   const MIN_CANDIDATES_PER_ROLE = VARIETY_WINDOW_DAYS + 2;
 
   /** Crea con IA un componente básico para un rol, con contexto de la comida — evita que "pollo" sirva para todo. */
-  async function fillMissingRole(role: RoleId, slot: MealSlot, existingNames: string[]): Promise<Component | null> {
+  async function fillMissingRole(role: RoleId, slot: MealSlot, existingNames: string[], goal: MacroTarget | null): Promise<Component | null> {
     try {
       const res = await fetch('/api/suggest-component', {
         method: 'POST',
@@ -501,6 +499,7 @@ function ArmarPageContent() {
           role,
           slot,
           existingNames,
+          range: goal ? mealRangeFor(goal, slot) : null,
           catalog: catalog.filter((i) => !i.mergedInto).map((i) => ({ id: i.id, name: i.name })),
         }),
       });
@@ -545,7 +544,7 @@ function ArmarPageContent() {
       for (const { role, slot } of roleSlotPairs) {
         let count = countFor(role, slot);
         while (count < MIN_CANDIDATES_PER_ROLE) {
-          const created = await fillMissingRole(role, slot, pool.map((c) => c.name));
+          const created = await fillMissingRole(role, slot, pool.map((c) => c.name), useGoal ? dayTarget : null);
           if (!created) break;
           pool = [...pool, created];
           count = countFor(role, slot);
@@ -677,6 +676,8 @@ function ArmarPageContent() {
                 </span>
               )}
             </div>
+
+            <MealRangeAlert violations={rangeViolations} />
 
             {!hasEntries && grouped.groups.every((g) => g.entries.length === 0) && (
               <p style={{ fontSize: 14, color: '#766F64', padding: '18px 0' }}>Todavía no armaste esta comida. Tocá “Armar comida” y te propongo una con lo que tenés.</p>

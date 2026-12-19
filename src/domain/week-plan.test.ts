@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createComponent, macrosForQuantity, type Component, type NewComponentInput } from './component';
 import { generateWeekPlan, type WeekPlanInput } from './week-plan';
+import { mealRangeFor } from './meal-range';
+import { ALL_SLOTS } from './meal-slot';
 
 function baseInput(overrides: Partial<NewComponentInput> = {}): NewComponentInput {
   return {
@@ -237,8 +239,8 @@ describe('generateWeekPlan: reparto de kcal por comida', () => {
       components: comps,
       dailyTarget: { kcal: 2000, protein: null, carbs: null, fat: null },
     });
-    const shares = { D: 0.25, A: 0.35, C: 0.2 };
-    const total = 0.8;
+    const shares = { D: 0.25, A: 0.35, C: 0.25 };
+    const total = 0.85;
     for (const r of result) {
       const kcal = r.entries.reduce((sum, e) => sum + macrosForQuantity(comps.find((c) => c.id === e.componentId)!, e.quantity).kcal, 0);
       const budget = (2000 * shares[r.slot as 'D' | 'A' | 'C']) / total;
@@ -248,3 +250,42 @@ describe('generateWeekPlan: reparto de kcal por comida', () => {
   });
 });
 
+describe('generateWeekPlan: rangos por comida', () => {
+  const mk = (id: string, name: string, roles: NewComponentInput['roles'], kcal: number, protein: number, carbs: number, fat: number) =>
+    createComponent(id, baseInput({ name, roles, macros: { kcal, protein, carbs, fat }, portion: { typical: 150, min: 50, max: 400, step: 10 } }));
+  const comps = [
+    mk('huevo', 'Huevo', ['proteina'], 150, 12, 1, 10),
+    mk('pollo2', 'Pollo', ['proteina'], 165, 31, 0, 4),
+    mk('res', 'Res', ['proteina'], 200, 26, 0, 10),
+    mk('atun2', 'Atún', ['proteina'], 130, 28, 0, 1),
+    mk('pan', 'Pan', ['base'], 250, 8, 48, 3),
+    mk('arroz2', 'Arroz', ['base'], 130, 3, 28, 0.3),
+    mk('pasta', 'Pasta', ['base'], 160, 6, 31, 1),
+    mk('papa', 'Papa', ['base'], 90, 2, 20, 0.1),
+    mk('cafe', 'Café con leche', ['bebida'], 60, 3, 5, 3),
+    mk('jugo', 'Jugo', ['bebida'], 45, 0.5, 11, 0),
+    mk('ensalada', 'Ensalada', ['verdura'], 40, 2, 6, 1),
+    mk('sopa', 'Sopa', ['verdura'], 50, 2, 8, 1),
+    mk('brocoli2', 'Brócoli', ['verdura'], 35, 2.4, 7, 0.4),
+    mk('manzana', 'Manzana', ['fruta'], 52, 0.3, 14, 0.2),
+    mk('banano', 'Banano', ['fruta'], 89, 1.1, 23, 0.3),
+    mk('yogur', 'Yogur', ['fruta', 'lacteo'], 60, 4, 7, 2),
+    mk('granola', 'Granola con leche', ['postre', 'lacteo'], 300, 9, 40, 11),
+    mk('mani', 'Maní', ['postre'], 400, 14, 12, 33),
+  ];
+  const daily = { kcal: 2805, protein: 170, carbs: 356, fat: 78 };
+
+  it('con meta completa, las comidas generadas caen dentro del rango de kcal (±3% por porciones discretas) y ninguna se aleja más de 15%', () => {
+    const result = generateWeekPlan({ ...baseArgs(), slots: ALL_SLOTS, components: comps, dailyTarget: daily });
+    expect(result.length).toBe(12);
+    let inside = 0;
+    for (const r of result) {
+      const range = mealRangeFor(daily, r.slot)!.kcal!;
+      const kcal = r.entries.reduce((sum, e) => sum + macrosForQuantity(comps.find((c) => c.id === e.componentId)!, e.quantity).kcal, 0);
+      if (kcal >= range.min * 0.97 && kcal <= range.max * 1.03) inside++;
+      expect(kcal, `${r.date} ${r.slot} kcal=${Math.round(kcal)}`).toBeGreaterThanOrEqual(range.min * 0.85);
+      expect(kcal, `${r.date} ${r.slot} kcal=${Math.round(kcal)}`).toBeLessThanOrEqual(range.max * 1.15);
+    }
+    expect(inside).toBeGreaterThanOrEqual(10);
+  });
+});

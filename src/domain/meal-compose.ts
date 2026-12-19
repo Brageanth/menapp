@@ -1,4 +1,4 @@
-import type { Component } from './component';
+import type { Component, Macros } from './component';
 import { effectiveCoverage, macrosForQuantity } from './component';
 import type { InventoryItem } from './inventory';
 import type { Ingredient } from './ingredient';
@@ -8,6 +8,7 @@ import type { ComponentRating } from './component-rating';
 import type { MealTemplate, TemplateSlot } from './meal-template';
 import type { MealComponentEntry } from './meal-assembly';
 import type { MealSlot } from './meal-slot';
+import type { MealRange } from './meal-range';
 import { suggestComponentsForRole } from './suggestion';
 
 export interface CompleteMealInput {
@@ -25,6 +26,8 @@ export interface CompleteMealInput {
   recentUseCounts?: Map<string, number>;
   /** kcal de esta comida según la meta, o null si no hay meta. */
   slotKcalTarget: number | null;
+  /** Rango min/max de macros de esta comida, o null si no hay meta — las sugerencias evitan sacarla del máximo. */
+  mealRange?: MealRange | null;
   /** true = solo roles obligatorios de la plantilla, o el primero si no hay ninguno (Generar semana); false = todos (Completar). */
   onlyRequired: boolean;
   now: Date;
@@ -53,10 +56,16 @@ export function completeMeal(input: CompleteMealInput): MealComponentEntry[] {
     });
     if (covered) continue;
 
-    const kcalSoFar = entries.reduce((sum, e) => {
-      const c = byId.get(e.componentId);
-      return c ? sum + macrosForQuantity(c, e.quantity).kcal : sum;
-    }, 0);
+    const soFar = entries.reduce<Macros>(
+      (sum, e) => {
+        const c = byId.get(e.componentId);
+        if (!c) return sum;
+        const m = macrosForQuantity(c, e.quantity);
+        return { kcal: sum.kcal + m.kcal, protein: sum.protein + m.protein, carbs: sum.carbs + m.carbs, fat: sum.fat + m.fat };
+      },
+      { kcal: 0, protein: 0, carbs: 0, fat: 0 }
+    );
+    const kcalSoFar = soFar.kcal;
 
     const [top] = suggestComponentsForRole({
       role: ts.role,
@@ -71,6 +80,8 @@ export function completeMeal(input: CompleteMealInput): MealComponentEntry[] {
       recentUseCounts: input.recentUseCounts,
       alreadyInMeal: entries.map((e) => e.componentId),
       remainingKcal: slotKcalTarget != null ? slotKcalTarget - kcalSoFar : null,
+      mealRange: input.mealRange ?? null,
+      mealSoFar: soFar,
       now: input.now,
     });
     if (top) entries.push({ componentId: top.component.id, quantity: top.component.portion.typical, locked: false });

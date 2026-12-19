@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildSuggestionPrompt, ingredientCatalogBlock, isDuplicateName, pickPreparationStyle } from './ai-prompts';
+import { buildSuggestionPrompt, mealRangeBlock, ingredientCatalogBlock, isDuplicateName, pickPreparationStyle } from './ai-prompts';
 
 describe('buildSuggestionPrompt', () => {
   it('es corto, contextual (Colombia) y NO lista nombres existentes', () => {
@@ -59,5 +59,26 @@ describe('isDuplicateName', () => {
   it('permite otra preparación del mismo ingrediente u otro ingrediente', () => {
     expect(isDuplicateName('Ahuyama asada', existing)).toBe(false);
     expect(isDuplicateName('Pepino en rodajas', existing)).toBe(false);
+  });
+});
+
+describe('mealRangeBlock', () => {
+  const range = { kcal: { min: 360, max: 484 }, protein: { min: 22, max: 36 }, carbs: null, fat: { min: 8, max: 15 } };
+
+  it('vacío sin rango', () => {
+    expect(mealRangeBlock(null)).toBe('');
+  });
+
+  it('lista min–max de cada macro con rango y omite los null', () => {
+    const b = mealRangeBlock(range);
+    expect(b).toContain('360–484 kcal');
+    expect(b).toContain('22–36 g de proteína');
+    expect(b).toContain('8–15 g de grasa');
+    expect(b).not.toContain('carbohidratos');
+  });
+
+  it('aclara que la pieza es solo una parte y no puede pasar el máximo', () => {
+    expect(mealRangeBlock(range)).toMatch(/parte/);
+    expect(mealRangeBlock(range)).toMatch(/no (puede|debe) (superar|pasar)/i);
   });
 });

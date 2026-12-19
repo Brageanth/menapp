@@ -12,6 +12,7 @@ import type { MacroTarget } from './meal-sizing';
 import { sizeDayWithComplements } from './meal-complement';
 import { recentlyUsedComponentIds, recentUseCounts } from './suggestion';
 import { SLOT_KCAL_WEIGHTS, slotKcalShares, type MealSlot } from './meal-slot';
+import { mealRangeFor } from './meal-range';
 
 export interface WeekPlanAssignment {
   date: string;
@@ -63,12 +64,15 @@ function withSameDayIds(recentlyUsed: Set<string>, sameDayEntries: MealComponent
 export function generateWeekPlan(input: WeekPlanInput): WeekPlanAssignment[] {
   const { dates, slots, templates, components, dailyTarget, varietyWindowDays, now } = input;
   const generatedSoFar: AssembledMeal[] = [];
+  // Con menos de 4 comidas en el día, cada parte se renormaliza (mismo criterio que mealKcalTargets).
+  const shares = slotKcalShares(slots);
+  const mealRanges = slots.map((slot, i) => (dailyTarget ? mealRangeFor(dailyTarget, slot, shares[i]) : null));
   const results: WeekPlanAssignment[] = [];
 
   for (const date of dates) {
     const dayMeals: MealComponentEntry[][] = [];
 
-    for (const slot of slots) {
+    for (const [slotIndex, slot] of slots.entries()) {
       const template = templates.find((t) => t.slot === slot) ?? createDefaultTemplate(`default-${slot}`, slot);
       const history = [...input.existingMeals, ...generatedSoFar];
       const recentlyUsed = withSameDayIds(recentlyUsedComponentIds(history, date, varietyWindowDays), dayMeals.flat());
@@ -86,6 +90,7 @@ export function generateWeekPlan(input: WeekPlanInput): WeekPlanAssignment[] {
         recentlyUsedComponentIds: recentlyUsed,
         recentUseCounts: useCounts,
         slotKcalTarget: dailyTarget?.kcal != null ? dailyTarget.kcal * SLOT_KCAL_WEIGHTS[slot] : null,
+        mealRange: mealRanges[slotIndex],
         onlyRequired: true,
         now,
       });
@@ -98,7 +103,8 @@ export function generateWeekPlan(input: WeekPlanInput): WeekPlanAssignment[] {
           meals: dayMeals,
           components,
           target: dailyTarget,
-          mealKcalTargets: dailyTarget.kcal != null ? slotKcalShares(slots).map((share) => dailyTarget.kcal! * share) : undefined,
+          mealKcalTargets: dailyTarget.kcal != null ? shares.map((share) => dailyTarget.kcal! * share) : undefined,
+          mealRanges,
           contextFor: (i) => ({
             candidates: components,
             slot: slots[i],

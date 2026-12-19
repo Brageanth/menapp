@@ -13,6 +13,8 @@ import type { ComponentRating } from './component-rating';
 import { ratingScore } from './component-rating';
 import type { AssembledMeal } from './meal-assembly';
 import type { MealSlot } from './meal-slot';
+import type { MealRange } from './meal-range';
+import type { Macros } from './component';
 
 export interface SuggestionContext {
   role: RoleId;
@@ -32,6 +34,10 @@ export interface SuggestionContext {
   alreadyInMeal: string[];
   /** kcal que todavía faltan para el presupuesto de la comida/slot, o null si no hay meta. */
   remainingKcal: number | null;
+  /** Rango min/max de macros de la comida; con `mealSoFar`, empuja abajo a quien la saque de su máximo. */
+  mealRange?: MealRange | null;
+  /** Macros que la comida ya tiene (sin el candidato). */
+  mealSoFar?: Macros;
   now: Date;
 }
 
@@ -84,6 +90,22 @@ function macroFitScore(component: Component, remainingKcal: number | null): numb
   return Math.max(0, 100 - diff / 5);
 }
 
+/** Exceso relativo (suma sobre los macros) de `soFar + candidato` sobre el máximo del rango; 0 si cabe. */
+function rangeOverflow(component: Component, ctx: SuggestionContext): number {
+  if (!ctx.mealRange) return 0;
+  const add = macrosForQuantity(component, component.portion.typical);
+  const base = ctx.mealSoFar ?? { kcal: 0, protein: 0, carbs: 0, fat: 0 };
+  let overflow = 0;
+  for (const key of ['kcal', 'protein', 'carbs', 'fat'] as const) {
+    const r = ctx.mealRange[key];
+    if (r && base[key] + add[key] > r.max) overflow += (base[key] + add[key] - r.max) / Math.max(r.max, 1);
+  }
+  return overflow;
+}
+
+/** Castigo base por salirse del máximo de la comida, más uno proporcional al exceso. */
+const RANGE_OVERFLOW_PENALTY = 400;
+
 /**
  * E1-E3: puntúa y ordena los componentes candidatos a un rol, con la prioridad del doc:
  * vencimiento → macros faltantes → existencias → compatibilidad de sabor → variedad → esfuerzo.
@@ -130,6 +152,8 @@ export function suggestComponentsForRole(ctx: SuggestionContext, limit = 3): Sug
     if (recentlyUsed) score -= 1000;
     score -= (ctx.recentUseCounts?.get(component.id) ?? 0) * REUSE_PENALTY;
     if (highEffort) score -= 10;
+    const overflow = rangeOverflow(component, ctx);
+    if (overflow > 0) score -= RANGE_OVERFLOW_PENALTY * (1 + overflow);
 
     let reason: string;
     if (expiring) reason = 'usa algo que vence pronto';

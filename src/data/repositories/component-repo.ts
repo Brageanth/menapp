@@ -3,6 +3,7 @@ import { enqueueWrite } from '../sync-queue';
 import { mergePulledRows } from '../sync-pull';
 import { supabase } from '../supabase-client';
 import type { Component } from '@/domain/component';
+import { normalizeTypicalSlots } from '@/domain/meal-slot';
 
 /** Supabase columns are snake_case; local/domain objects are camelCase. */
 function toRow(component: Component) {
@@ -51,7 +52,7 @@ function fromRow(row: Record<string, unknown>): Component {
     macrosBasis: row.macros_basis as Component['macrosBasis'],
     macros: row.macros as Component['macros'],
     flavorProfile: (row.flavor_profile as string[] | null) ?? undefined,
-    typicalSlots: (row.typical_slots as Component['typicalSlots']) ?? undefined,
+    typicalSlots: normalizeTypicalSlots(row.typical_slots as string[] | null),
     temperature: (row.temperature as Component['temperature'] | null) ?? undefined,
     effort: (row.effort as Component['effort'] | null) ?? undefined,
     cookedShelfLifeDays: (row.cooked_shelf_life_days as number | null) ?? undefined,
@@ -72,7 +73,9 @@ function fromRow(row: Record<string, unknown>): Component {
 
 export const componentRepo = {
   async list(): Promise<Component[]> {
-    return db.components.toArray();
+    const all = await db.components.toArray();
+    // "M" (media mañana) ya no existe: filas locales viejas se normalizan al leer, sin reescribirlas.
+    return all.map((c) => (c.typicalSlots ? { ...c, typicalSlots: normalizeTypicalSlots(c.typicalSlots) } : c));
   },
 
   async add(component: Component): Promise<void> {

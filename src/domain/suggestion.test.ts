@@ -186,3 +186,30 @@ describe('nextAlternative', () => {
     expect(nextAlternative(all, shown)).toBeNull();
   });
 });
+
+describe('suggestComponentsForRole · rango de la comida', () => {
+  const range = {
+    kcal: { min: 100, max: 200 },
+    protein: null,
+    carbs: null,
+    fat: null,
+  };
+
+  it('manda al final al candidato cuya porción típica saca la comida de su máximo', () => {
+    // pollo típico = 247 kcal (> 200); lentejas 174 y atún 195 caben.
+    const result = suggestComponentsForRole(baseContext({ mealRange: range, mealSoFar: { kcal: 0, protein: 0, carbs: 0, fat: 0 } }));
+    expect(result[result.length - 1].component.id).toBe('pollo');
+  });
+
+  it('cuenta lo que la comida ya tiene: con 100 kcal puestas, solo cabe lo de <=100', () => {
+    const result = suggestComponentsForRole(baseContext({ mealRange: range, mealSoFar: { kcal: 100, protein: 0, carbs: 0, fat: 0 } }));
+    // ninguno cabe, pero el que menos se pasa (lentejas) queda primero
+    expect(result[0].component.id).toBe('lentejas');
+  });
+
+  it('sin rango el orden no cambia por kcal', () => {
+    const a = suggestComponentsForRole(baseContext());
+    const b = suggestComponentsForRole(baseContext({ mealRange: null, mealSoFar: undefined }));
+    expect(b.map((r) => r.component.id)).toEqual(a.map((r) => r.component.id));
+  });
+});

@@ -8,6 +8,7 @@ import type { MealTemplate } from './meal-template';
 import type { MealComponentEntry } from './meal-assembly';
 import type { MealSlot } from './meal-slot';
 import { completeMeal } from './meal-compose';
+import type { MealRange } from './meal-range';
 import { isComponentAvailable } from './suggestion';
 
 export interface RerollInput {
@@ -26,6 +27,8 @@ export interface RerollInput {
   /** Componentes que ya salieron en tiradas anteriores de esta misma comida: no se repiten hasta agotar opciones. */
   alreadyTriedIds: Set<string>;
   slotKcalTarget: number | null;
+  /** Rango de macros de esta comida (o null) — las tiradas evitan sacarla de su máximo. */
+  mealRange?: MealRange | null;
   /** true = solo platos que se pueden hacer con la despensa y los lotes; los roles sin opción así se llenan igual (mejor un plato con algo por comprar que uno incompleto). */
   onlyInStock: boolean;
   now: Date;
@@ -62,6 +65,7 @@ export function rerollMeal(input: RerollInput): RerollResult {
       ratings: input.ratings,
       recentlyUsedComponentIds: avoid,
       slotKcalTarget: input.slotKcalTarget,
+      mealRange: input.mealRange,
       onlyRequired: true,
       now: input.now,
     });

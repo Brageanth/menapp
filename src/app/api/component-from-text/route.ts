@@ -8,7 +8,7 @@ import { ingredientCatalogBlock } from '@/lib/ai-prompts';
 import { aiRecipeLineSchema } from '@/lib/ai-ingredient-schema';
 
 const roleIdSchema = z.enum(['proteina', 'base', 'verdura', 'fruta', 'lacteo', 'grasa', 'bebida', 'postre']);
-const mealSlotSchema = z.enum(['D', 'M', 'A', 'O', 'C']);
+const mealSlotSchema = z.enum(['D', 'A', 'O', 'C']);
 
 const componentInputSchema = z.object({
   name: z.string(),
@@ -46,7 +46,7 @@ const OUTPUT_CONTRACT = `Reglas para completar el JSON:
 - "favorite": false por defecto.
 - "portion": inferí un valor típico realista en la unidad elegida, con un rango mínimo/máximo razonable y un paso de ajuste.
 - "macros": valores realistas y coherentes con la base elegida (per100g o perUnit).
-- "typicalSlots": usá sentido común culinario para decidir en qué comidas tiene sentido este componente, aunque la descripción no lo diga explícitamente — ej. un churrasco/milanesa/guiso no va en D (desayuno) ni M (media mañana); un huevo frito o una fruta sí pueden ir en varias. Usá valores de [D, M, A, O, C] (desayuno, media mañana, almuerzo, onces, cena). Devolvé null SOLO si el componente es realmente versátil para cualquier comida (ej. arroz blanco, una verdura de acompañamiento genérica) — null significa "sin restricción", no "no sé", así que para platos claramente atados a un momento del día siempre elegí los slots que correspondan.
+- "typicalSlots": usá sentido común culinario para decidir en qué comidas tiene sentido este componente, aunque la descripción no lo diga explícitamente — ej. un churrasco/milanesa/guiso no va en D (desayuno) ni O (onces); un huevo frito o una fruta sí pueden ir en varias. Usá valores de [D, A, O, C] (desayuno, almuerzo, onces, cena). Devolvé null SOLO si el componente es realmente versátil para cualquier comida (ej. arroz blanco, una verdura de acompañamiento genérica) — null significa "sin restricción", no "no sé", así que para platos claramente atados a un momento del día siempre elegí los slots que correspondan.
 - RECETAS NORMALIZADAS: "ingredients" y "steps" se escriben para UNA porción típica de UNA persona (la cantidad de "portion.typical"), nunca para una tanda grande. Las cantidades de "ingredients" tienen que ser coherentes con "macros": sumar las kcal/proteína/carbos/grasa de los ingredientes (con tablas nutricionales realistas) y repartirlas sobre "portion.typical" tiene que dar los "macros" declarados (tolerancia ~10%). Si no cuadran, corregí los macros o las cantidades — no los dejes inconsistentes. Los pasos no pueden mencionar cantidades distintas a las de "ingredients".
 - INGREDIENTE INDIVISIBLE (ej. huevo, diente de ajo, 1 lata): si para una porción típica haría falta una fracción de una unidad entera (medio huevo), escribí la receta para la unidad completa, poné en "recipeBase" la cantidad servida (en "unit") que rinde esa receta completa (ej. 2 si la receta entera rinde 2 unidades servidas) y en "recipeNote" una frase corta del estilo "Para esta comida solo se come X; el resto se guarda para después". En cualquier otro caso "recipeBase" y "recipeNote" son null.
 - Para "flavorProfile", "temperature", "effort", "cookedShelfLifeDays", "batchable", "steps", "isCompleteDish", "notes": devolvé null si no hay información clara para inferirlos (no inventes).`;

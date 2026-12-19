@@ -34,11 +34,6 @@ export const DEFAULT_TEMPLATES: Record<MealSlot, Omit<MealTemplate, 'id' | 'upda
       { id: 'd-bebida', role: 'bebida', required: true, order: 3 },
     ],
   },
-  M: {
-    slot: 'M',
-    name: 'Media mañana',
-    slots: [{ id: 'm-fruta', role: 'fruta', required: true, order: 0 }],
-  },
   A: {
     slot: 'A',
     name: 'Almuerzo',

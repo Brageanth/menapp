@@ -1,3 +1,5 @@
+import type { MealRange } from '@/domain/meal-range';
+
 interface SuggestionPromptInput {
   roleLabel: string;
   /** Fragmento ya formateado (con espacio inicial) o vacío. */
@@ -18,6 +20,24 @@ export function buildSuggestionPrompt({ roleLabel, mealContext, style, ingredien
 Si lo único que tiene sentido es un plato completo (base y proteína juntas), marcá "isCompleteDish": true.
 Macros realistas (por 100g, o por unidad si se cuenta por piezas), porción típica con mínimo/máximo y paso de ajuste (ej. 10g).
 "ingredients": TODOS los ingredientes para una porción típica, también si el plato es simple (un huevo frito lleva huevo y aceite).${ingredientsBlock}`;
+}
+
+const RANGE_LABELS: [keyof MealRange, string, string][] = [
+  ['kcal', 'kcal', ''],
+  ['protein', 'g', ' de proteína'],
+  ['carbs', 'g', ' de carbohidratos'],
+  ['fat', 'g', ' de grasa'],
+];
+
+/** Bloque con los límites min–max de la comida para la IA; vacío si no hay rango. La pieza es solo una parte del plato. */
+export function mealRangeBlock(range: MealRange | null | undefined): string {
+  if (!range) return '';
+  const parts = RANGE_LABELS.flatMap(([key, unit, label]) => {
+    const r = range[key];
+    return r ? [`${Math.round(r.min)}–${Math.round(r.max)} ${unit}${label}`] : [];
+  });
+  if (parts.length === 0) return '';
+  return `\n\nLa comida completa (varias piezas juntas) tiene que quedar entre: ${parts.join(', ')}. Esto es solo una parte de esa comida: la porción típica no puede superar el máximo de ningún macro y debería aportar una fracción razonable, no la comida entera.`;
 }
 
 /** Regla y catálogo para que la IA elija ingredientes por id y no invente variantes. */
