@@ -7,6 +7,7 @@ import { registerSyncListeners } from '@/data/sync-queue';
 import { registerPhotoQueueListener } from '@/data/photo-queue';
 import { runResyncV1IfNeeded } from '@/data/resync';
 import { pullAllFromRemote, registerPullListeners } from '@/data/pull-all';
+import { runReconcile } from '@/data/reconcile-shopping';
 
 /** Mounted once for the whole (tabs) layout — guarantees sync starts no matter which tab loads first. */
 export function SyncManager() {
@@ -19,6 +20,8 @@ export function SyncManager() {
     registerPullListeners();
     runResyncV1IfNeeded()
       .then(() => pullAllFromRemote())
+      // Hoy y Avisos leen la lista: tiene que ser la de la semana vigente sin pasar por Compras.
+      .then(() => runReconcile())
       .catch((err) => console.error('[sync] initial pull failed', err))
       .finally(() => setRepairing(false));
   }, []);

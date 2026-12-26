@@ -150,19 +150,19 @@ describe('urgentShoppingItemsFromComponents', () => {
 
 describe('markPurchasedByIngredients', () => {
   const items: ShoppingListItem[] = [
-    { id: 'i1', ingredientId: 'pollo', name: 'Pollo', quantity: 300, unit: 'g', category: 'proteinas', purchased: false, updatedAt: '' },
+    { id: 'i1', ingredientId: 'pollo', name: 'Pollo', quantity: 300, unit: 'g', category: 'proteinas', purchased: false, weekStart: '2026-10-11', updatedAt: '' },
     { id: 'i2', ingredientId: 'arroz', name: 'Arroz', quantity: 500, unit: 'g', category: 'despensa', purchased: false, updatedAt: '' },
   ];
 
   it('marca comprados los del ingrediente indicado', () => {
-    const result = markPurchasedByIngredients(items, ['pollo']);
+    const result = markPurchasedByIngredients(items, ['pollo'], '2026-10-11');
     expect(result.find((i) => i.id === 'i1')?.purchased).toBe(true);
     expect(result.find((i) => i.id === 'i2')?.purchased).toBe(false);
   });
 
   it('no toca los que ya estaban comprados', () => {
     const already = [{ ...items[0], purchased: true, updatedAt: 'orig' }];
-    expect(markPurchasedByIngredients(already, ['pollo'])[0].updatedAt).toBe('orig');
+    expect(markPurchasedByIngredients(already, ['pollo'], '2026-10-11')[0].updatedAt).toBe('orig');
   });
 });
 

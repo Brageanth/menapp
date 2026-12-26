@@ -1,6 +1,7 @@
 import type { InventoryItem } from './inventory';
 import type { ShoppingListItem } from './shopping-list';
 import { daysUntilExpiry, isLowStock } from './inventory';
+import { isDone } from './shopping-week';
 
 export interface NotificationSettings {
   id: 'default';
@@ -67,7 +68,7 @@ export function buildDailyNotifications(
   }
 
   if (settings.notifyShopping) {
-    const pending = shoppingList.filter((i) => !i.purchased);
+    const pending = shoppingList.filter((i) => !isDone(i));
     if (pending.length > 0) {
       out.push({
         type: 'shopping',

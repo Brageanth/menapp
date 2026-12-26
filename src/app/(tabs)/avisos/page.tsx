@@ -14,6 +14,8 @@ import { ingredientRepo } from '@/data/repositories/ingredient-repo';
 import { buildDailyNotifications, defaultNotificationSettings, type NotificationSettings } from '@/domain/notification';
 import { daysUntilExpiry, formatDateBadge, formatExpiryLabel, isLowStock, sortByExpiry } from '@/domain/inventory';
 import { urgentShoppingItemsFromComponents } from '@/domain/shopping-list';
+import { useShoppingWeek } from '@/components/use-shopping-week';
+import { itemsForWeek } from '@/domain/shopping-week';
 import { toDateKey } from '@/domain/date';
 import { isPushSupported, getCurrentSubscription, subscribeToPush, unsubscribeFromPush } from '@/lib/push-client';
 
@@ -39,7 +41,9 @@ function joinList(items: string[]): string {
 export default function AvisosPage() {
   const [settings, setSettings] = useState<NotificationSettings>(defaultNotificationSettings());
   const inventory = useLiveQuery(() => inventoryRepo.list(), [], []);
-  const shoppingList = useLiveQuery(() => shoppingListRepo.list(), [], []);
+  const storedShopping = useLiveQuery(() => shoppingListRepo.list(), [], []);
+  const shoppingWeek = useShoppingWeek();
+  const shoppingList = useMemo(() => itemsForWeek(storedShopping, shoppingWeek), [storedShopping, shoppingWeek]);
   const meals = useLiveQuery(() => assembledMealRepo.list(), [], []);
   const components = useLiveQuery(() => componentRepo.list(), [], []);
   const batches = useLiveQuery(() => componentBatchRepo.list(), [], []);

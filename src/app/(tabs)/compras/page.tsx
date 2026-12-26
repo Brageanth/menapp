@@ -1,19 +1,22 @@
 'use client';
 
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import Link from 'next/link';
 import { FEATURES } from '@/lib/feature-flags';
+import { runReconcile } from '@/data/reconcile-shopping';
 import { inventoryRepo } from '@/data/repositories/inventory-repo';
 import { shoppingListRepo } from '@/data/repositories/shopping-list-repo';
 import { componentRepo } from '@/data/repositories/component-repo';
 import { assembledMealRepo } from '@/data/repositories/assembled-meal-repo';
 import { componentBatchRepo } from '@/data/repositories/component-batch-repo';
 import { ingredientRepo } from '@/data/repositories/ingredient-repo';
-import { startOfWeek, weekDates, todayDate, toDateKey } from '@/domain/date';
+import { todayDate, toDateKey, weekDates } from '@/domain/date';
+import { isDone, itemsForWeek, missingQuantity, setHaveQuantity, togglePurchased } from '@/domain/shopping-week';
+import { useShoppingWeek } from '@/components/use-shopping-week';
+import { HaveEditor } from '@/components/have-editor';
 import {
   deriveShoppingListFromComponents,
-  reconcileShoppingList,
   urgentShoppingItemsFromComponents,
   CATEGORY_LABELS,
 } from '@/domain/shopping-list';
@@ -22,49 +25,11 @@ import { formatAmount } from '@/domain/quantity';
 import { pendingIngredients } from '@/domain/ingredient';
 import { buildShoppingListShareText, shareViaWhatsApp } from '@/domain/share';
 
-let reconciling = false;
-let reconcileAgain = false;
-
-/** Una reconciliación a la vez: dos corriendo juntas leían la misma lista y agregaban/borraban las mismas filas dos veces. */
-async function runReconcile() {
-  if (reconciling) {
-    reconcileAgain = true;
-    return;
-  }
-  reconciling = true;
-  try {
-    do {
-      reconcileAgain = false;
-      await reconcileOnce().catch((err) => console.error('[compras] reconcile failed', err));
-    } while (reconcileAgain);
-  } finally {
-    reconciling = false;
-  }
-}
-
-async function reconcileOnce() {
-  const now = new Date();
-  const dates = weekDates(startOfWeek(now));
-  const [inv, existing, comps, meals, bats, catalog] = await Promise.all([
-    inventoryRepo.list(),
-    shoppingListRepo.list(),
-    componentRepo.list(),
-    assembledMealRepo.list(),
-    componentBatchRepo.list(),
-    ingredientRepo.list(),
-  ]);
-  const weekMeals = meals.filter((m) => dates.includes(m.date));
-  const { items: derived } = deriveShoppingListFromComponents(weekMeals, comps, catalog, inv, bats, now);
-  const { toAdd, toUpdate, toRemove } = reconcileShoppingList(derived, existing);
-  await Promise.all([
-    ...toAdd.map((i) => shoppingListRepo.add(i)),
-    ...toUpdate.map((i) => shoppingListRepo.update(i)),
-    ...toRemove.map((id) => shoppingListRepo.remove(id)),
-  ]);
-}
-
 export default function ComprasPage() {
-  const items = useLiveQuery(() => shoppingListRepo.list(), [], []);
+  const storedItems = useLiveQuery(() => shoppingListRepo.list(), [], []);
+  const week = useShoppingWeek();
+  const items = useMemo(() => itemsForWeek(storedItems, week), [storedItems, week]);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const components = useLiveQuery(() => componentRepo.list(), [], []);
   const assembledMeals = useLiveQuery(() => assembledMealRepo.list(), [], []);
   const batches = useLiveQuery(() => componentBatchRepo.list(), [], []);
@@ -82,7 +47,7 @@ export default function ComprasPage() {
       void runReconcile();
     }, 600);
     return () => clearTimeout(timer);
-  }, [components, assembledMeals, batches, inventoryLive, catalog]);
+  }, [components, assembledMeals, batches, inventoryLive, catalog, week]);
 
   const urgentItems = useMemo(() => {
     const todayKey = todayDate();
@@ -92,8 +57,14 @@ export default function ComprasPage() {
     return urgentShoppingItemsFromComponents(items, assembledMeals, components, catalog, batches, todayKey, tomorrowKey, new Date());
   }, [items, assembledMeals, components, catalog, batches]);
 
-  async function togglePurchased(item: ShoppingListItem) {
-    await shoppingListRepo.update({ ...item, purchased: !item.purchased, updatedAt: new Date().toISOString() });
+  async function toggle(item: ShoppingListItem) {
+    await shoppingListRepo.update(togglePurchased(item, week, new Date().toISOString()));
+  }
+
+  async function saveHave(item: ShoppingListItem, have: number | null) {
+    setEditingId(null);
+    const next = setHaveQuantity(item, have, week, new Date().toISOString());
+    if (next !== item) await shoppingListRepo.update(next);
   }
 
   const grouped = useMemo(() => {
@@ -102,14 +73,14 @@ export default function ComprasPage() {
     return groups;
   }, [items]);
 
-  const pendingCount = items.filter((i) => !i.purchased).length;
+  const pendingCount = items.filter((i) => !isDone(i)).length;
 
   // Platos de la semana sin ingredientes utilizables: no se compra nada por ellos hasta completarlos.
   const incomplete = useMemo(() => {
-    const dates = weekDates(startOfWeek(new Date()));
+    const dates = weekDates(new Date(`${week}T00:00:00`));
     const weekMeals = assembledMeals.filter((m) => dates.includes(m.date));
     return deriveShoppingListFromComponents(weekMeals, components, catalog, inventoryLive ?? [], batches, new Date()).incomplete;
-  }, [assembledMeals, components, catalog, inventoryLive, batches]);
+  }, [assembledMeals, components, catalog, inventoryLive, batches, week]);
   const toReview = useMemo(() => pendingIngredients(catalog).length, [catalog]);
 
   async function handleCopy() {
@@ -155,8 +126,8 @@ export default function ComprasPage() {
             <button
               key={item.id}
               role="checkbox"
-              aria-checked={item.purchased}
-              onClick={() => togglePurchased(item)}
+              aria-checked={false}
+              onClick={() => toggle(item)}
               style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', textAlign: 'left', padding: '12px', borderRadius: 6, border: 'none', background: 'var(--accent-soft)', marginBottom: 6 }}
             >
               <span style={{ width: 19, height: 19, borderRadius: 4, border: '1.5px solid #2B2724', flexShrink: 0 }} />
@@ -166,7 +137,7 @@ export default function ComprasPage() {
                   Lo necesitas para {item.neededFor} en menos de 24 horas
                 </div>
               </div>
-              <span style={{ fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap' }}>{formatAmount(item)}</span>
+              <span style={{ fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap' }}>{formatAmount({ quantity: missingQuantity(item), unit: item.unit })}</span>
             </button>
           ))}
         </div>
@@ -177,19 +148,42 @@ export default function ComprasPage() {
         return (
           <div key={cat} style={{ marginBottom: 18 }}>
             <div style={{ fontSize: 13, fontWeight: 600, color: '#766F64', marginBottom: 8 }}>{CATEGORY_LABELS[cat]}</div>
-            {grouped[cat].map((item) => (
-              <button
-                key={item.id}
-                role="checkbox"
-                aria-checked={item.purchased}
-                onClick={() => togglePurchased(item)}
-                style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', textAlign: 'left', padding: '10px 0', borderBottom: '1px solid #E3DED3', border: 'none', background: 'transparent', opacity: item.purchased ? 0.45 : 1 }}
-              >
-                <span style={{ width: 18, height: 18, borderRadius: 4, border: '1px solid #2B2724', background: item.purchased ? '#2B2724' : 'transparent', flexShrink: 0 }} />
-                <span style={{ flex: 1, textDecoration: item.purchased ? 'line-through' : 'none' }}>{item.name}</span>
-                <span style={{ fontSize: 12.5, color: '#766F64' }}>{formatAmount(item)}</span>
-              </button>
-            ))}
+            {grouped[cat].map((item) => {
+              const done = isDone(item);
+              const missing = formatAmount({ quantity: missingQuantity(item), unit: item.unit });
+              const partial = !done && !!item.haveQuantity;
+              return (
+                <div key={item.id} style={{ borderBottom: '1px solid #E3DED3' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, opacity: done ? 0.45 : 1 }}>
+                    <button
+                      role="checkbox"
+                      aria-checked={done}
+                      onClick={() => toggle(item)}
+                      style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 0, textAlign: 'left', padding: '10px 0', border: 'none', background: 'transparent' }}
+                    >
+                      <span style={{ width: 18, height: 18, borderRadius: 4, border: '1px solid #2B2724', background: done ? '#2B2724' : 'transparent', flexShrink: 0 }} />
+                      <span style={{ textDecoration: done ? 'line-through' : 'none' }}>{item.name}</span>
+                    </button>
+                    <button
+                      onClick={() => setEditingId(editingId === item.id ? null : item.id)}
+                      aria-expanded={editingId === item.id}
+                      aria-label={`Cuánto tengo de ${item.name}`}
+                      style={{ minHeight: 40, padding: '4px 0 4px 12px', border: 'none', background: 'transparent', textAlign: 'right', fontSize: 12.5, color: '#766F64' }}
+                    >
+                      <span style={{ display: 'block', fontWeight: partial ? 600 : 400, color: partial ? '#2B2724' : undefined }}>
+                        {partial ? `faltan ${missing}` : formatAmount(item)}
+                      </span>
+                      {!!item.haveQuantity && (
+                        <span style={{ display: 'block', fontSize: 11.5 }}>
+                          {partial ? `pide ${formatAmount(item)} · ` : ''}tienes {formatAmount({ quantity: item.haveQuantity, unit: item.unit })}
+                        </span>
+                      )}
+                    </button>
+                  </div>
+                  {editingId === item.id && <HaveEditor item={item} onSave={(have) => saveHave(item, have)} onCancel={() => setEditingId(null)} />}
+                </div>
+              );
+            })}
           </div>
         );
       })}

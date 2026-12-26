@@ -9,6 +9,7 @@ import { ingredientRepo } from '@/data/repositories/ingredient-repo';
 import { findIngredientByName } from '@/domain/ingredient';
 import { IngredientPicker } from '@/components/ingredient-picker';
 import { markPurchasedByIngredients } from '@/domain/shopping-list';
+import { shoppingWeekStart } from '@/domain/shopping-week';
 import { canonicalAmount, UNIT_CHOICES } from '@/domain/quantity';
 import type { Receipt, ReceiptItem } from '@/domain/receipt';
 
@@ -124,6 +125,7 @@ function ConfirmarCapturaContent() {
     const updated = markPurchasedByIngredients(
       shoppingItems,
       items.flatMap((i) => (i.ingredientId ? [i.ingredientId] : [])),
+      shoppingWeekStart(new Date()),
     );
     const changed = updated.filter((u, i) => u !== shoppingItems[i]);
     await Promise.all(changed.map((i) => shoppingListRepo.update(i)));

@@ -14,6 +14,8 @@ import { todayDate, toDateKey } from '@/domain/date';
 import { SLOT_LABELS, ALL_SLOTS } from '@/domain/meal-slot';
 import { daysUntilExpiry, formatExpiryLabel } from '@/domain/inventory';
 import { urgentShoppingItemsFromComponents } from '@/domain/shopping-list';
+import { useShoppingWeek } from '@/components/use-shopping-week';
+import { itemsForWeek } from '@/domain/shopping-week';
 import type { MealSlot } from '@/domain/meal-slot';
 import { MealDetailSheet } from '@/components/meal-detail-sheet';
 import { AssembledMealRangeAlert } from '@/components/meal-range-alert';
@@ -21,7 +23,9 @@ import { useDailyTarget } from '@/hooks/use-daily-target';
 
 export default function HoyPage() {
   const inventory = useLiveQuery(() => inventoryRepo.list(), [], []);
-  const shoppingItems = useLiveQuery(() => shoppingListRepo.list(), [], []);
+  const storedShopping = useLiveQuery(() => shoppingListRepo.list(), [], []);
+  const shoppingWeek = useShoppingWeek();
+  const shoppingItems = useMemo(() => itemsForWeek(storedShopping, shoppingWeek), [storedShopping, shoppingWeek]);
   const meals = useLiveQuery(() => assembledMealRepo.list(), [], []);
   const components = useLiveQuery(() => componentRepo.list(), [], []);
   const batches = useLiveQuery(() => componentBatchRepo.list(), [], []);

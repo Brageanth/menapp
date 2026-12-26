@@ -7,6 +7,7 @@ import type { AssembledMeal } from './meal-assembly';
 import type { ComponentBatch } from './component-batch';
 import { usableBatchesForComponent } from './component-batch';
 import { scaleIngredients } from './recipe-scaling';
+import { isDone, itemsForWeek } from './shopping-week';
 
 export type ShoppingCategory = IngredientCategory;
 
@@ -25,7 +26,11 @@ export interface ShoppingListItem {
   quantity: number;
   unit: string;
   category: ShoppingCategory;
+  /** Marca manual de la semana `weekStart`; lo cubierto por `haveQuantity` se calcula (ver shopping-week). */
   purchased: boolean;
+  weekStart?: string | null;
+  /** Cuánto hay en casa, en `unit`. */
+  haveQuantity?: number | null;
   updatedAt: string;
 }
 
@@ -126,12 +131,14 @@ export function deriveShoppingListFromComponents(
 }
 
 /** G2: al confirmar una factura, lo que ya se compró deja de hacer falta en la lista. */
-export function markPurchasedByIngredients(items: ShoppingListItem[], ingredientIds: string[]): ShoppingListItem[] {
+export function markPurchasedByIngredients(items: ShoppingListItem[], ingredientIds: string[], week: string): ShoppingListItem[] {
   const now = new Date().toISOString();
   const bought = new Set(ingredientIds);
-  return items.map((item) =>
-    !item.purchased && item.ingredientId && bought.has(item.ingredientId) ? { ...item, purchased: true, updatedAt: now } : item
-  );
+  return items.map((item) => {
+    const [current] = itemsForWeek([item], week);
+    if (current.purchased || !item.ingredientId || !bought.has(item.ingredientId)) return item;
+    return { ...current, purchased: true, updatedAt: now };
+  });
 }
 
 /**
@@ -166,7 +173,7 @@ export function urgentShoppingItemsFromComponents(
 
   const result: UrgentShoppingItem[] = [];
   for (const item of items) {
-    if (item.purchased || !item.ingredientId) continue;
+    if (isDone(item) || !item.ingredientId) continue;
     const neededFor = neededBy.get(item.ingredientId);
     if (neededFor) result.push({ ...item, neededFor });
   }
@@ -175,13 +182,18 @@ export function urgentShoppingItemsFromComponents(
 
 export function reconcileShoppingList(
   derived: DerivedShoppingItem[],
-  existing: ShoppingListItem[]
+  existing: ShoppingListItem[],
+  week?: string
 ): { toAdd: ShoppingListItem[]; toUpdate: ShoppingListItem[]; toRemove: string[] } {
   const now = new Date().toISOString();
   const keyOf = (i: { ingredientId: string | null; unit: string }) => (i.ingredientId ? needKey(i.ingredientId, i.unit) : null);
 
-  // Filas repetidas del mismo ingrediente y unidad: sobrevive una sola — la pendiente si hay (una
-  // comprada no cubre lo que falta), si no la primera. Las filas sin ingrediente son legado: se descartan.
+  // Filas repetidas del mismo ingrediente y unidad: sobrevive una sola — la que tenga marca o "tengo" de
+  // esta semana (la más reciente); si ninguna, la pendiente (una comprada vieja no cubre lo que falta), si
+  // no la primera. Las filas sin ingrediente son legado: se descartan.
+  const hasState = (e: ShoppingListItem) => !!week && e.weekStart === week && (e.purchased || !!e.haveQuantity);
+  const beats = (e: ShoppingListItem, kept: ShoppingListItem) =>
+    hasState(e) ? !hasState(kept) || e.updatedAt > kept.updatedAt : !hasState(kept) && kept.purchased && !e.purchased;
   const keptByKey = new Map<string, ShoppingListItem>();
   const toRemove: string[] = [];
   for (const e of existing) {
@@ -192,7 +204,7 @@ export function reconcileShoppingList(
     }
     const kept = keptByKey.get(key);
     if (!kept) keptByKey.set(key, e);
-    else if (kept.purchased && !e.purchased) {
+    else if (beats(e, kept)) {
       toRemove.push(kept.id);
       keptByKey.set(key, e);
     } else toRemove.push(e.id);

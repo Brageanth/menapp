@@ -11,6 +11,7 @@ import { ingredientRepo } from '@/data/repositories/ingredient-repo';
 import { startOfWeek, weekDates, todayDate } from '@/domain/date';
 import { ALL_SLOTS, type MealSlot } from '@/domain/meal-slot';
 import { deriveShoppingListFromComponents } from '@/domain/shopping-list';
+import { FEATURES } from '@/lib/feature-flags';
 import type { AssembledMeal } from '@/domain/meal-assembly';
 import { MealDetailSheet } from '@/components/meal-detail-sheet';
 import { AssembledMealRangeAlert } from '@/components/meal-range-alert';
@@ -34,7 +35,7 @@ export default function SemanaPage() {
   const weekMeals = useMemo(() => meals.filter((m) => dates.includes(m.date)), [meals, dates]);
 
   const pendingShoppingCount = useMemo(
-    () => deriveShoppingListFromComponents(weekMeals, components, catalog, inventory, batches, new Date()).items.length,
+    () => deriveShoppingListFromComponents(weekMeals, components, catalog, FEATURES.pantry ? inventory : [], batches, new Date()).items.length,
     [weekMeals, components, catalog, inventory, batches]
   );
 

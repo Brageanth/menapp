@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import webpush from 'web-push';
 import { buildDailyNotifications, defaultNotificationSettings, type NotificationSettings } from '@/domain/notification';
 import { FEATURES } from '@/lib/feature-flags';
+import { itemsForWeek, shoppingWeekStart, wallClockIn } from '@/domain/shopping-week';
 import type { InventoryItem } from '@/domain/inventory';
 import type { ShoppingListItem } from '@/domain/shopping-list';
 
@@ -45,6 +46,8 @@ function shoppingFromRow(row: Record<string, unknown>): ShoppingListItem {
     ingredientId: (row.ingredient_id as string | null) ?? null,
     category: (row.category as ShoppingListItem['category']) ?? 'otros',
     purchased: Boolean(row.purchased),
+    weekStart: (row.week_start as string | null) ?? null,
+    haveQuantity: row.have_quantity != null ? Number(row.have_quantity) : null,
     updatedAt: (row.updated_at as string) ?? new Date().toISOString(),
   };
 }
@@ -82,7 +85,7 @@ export async function GET(req: Request) {
   const candidates = buildDailyNotifications(
     settings,
     FEATURES.pantry ? (inventoryRows ?? []).map(inventoryFromRow) : [],
-    (shoppingRows ?? []).map(shoppingFromRow),
+    itemsForWeek((shoppingRows ?? []).map(shoppingFromRow), shoppingWeekStart(wallClockIn('America/Bogota', now))),
     now
   );
 
