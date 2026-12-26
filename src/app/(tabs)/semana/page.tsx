@@ -13,13 +13,16 @@ import { ALL_SLOTS, type MealSlot } from '@/domain/meal-slot';
 import { deriveShoppingListFromComponents } from '@/domain/shopping-list';
 import type { AssembledMeal } from '@/domain/meal-assembly';
 import { MealDetailSheet } from '@/components/meal-detail-sheet';
+import { AssembledMealRangeAlert } from '@/components/meal-range-alert';
+import { useDailyTarget } from '@/hooks/use-daily-target';
 
-const DAY_LABELS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+const DAY_LABELS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 
 export default function SemanaPage() {
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
   const [today] = useState(() => todayDate());
   const [openMeal, setOpenMeal] = useState<{ date: string; slot: MealSlot } | null>(null);
+  const dailyTarget = useDailyTarget();
   const inventory = useLiveQuery(() => inventoryRepo.list(), [], []);
   const meals = useLiveQuery(() => assembledMealRepo.list(), [], []);
   const components = useLiveQuery(() => componentRepo.list(), [], []);
@@ -153,28 +156,31 @@ export default function SemanaPage() {
               </div>
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 {ALL_SLOTS.map((slot) => {
-                  const summary = summaryFor(findMeal(date, slot));
+                  const meal = findMeal(date, slot);
+                  const summary = summaryFor(meal);
                   return (
-                    <button
-                      key={slot}
-                      onClick={() => setOpenMeal({ date, slot })}
-                      style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0', background: 'transparent', border: 'none', textAlign: 'left', minHeight: 44 }}
-                    >
-                      <span style={{ width: 14, fontSize: 11, fontWeight: 700, color: '#766F64', flexShrink: 0 }}>{slot}</span>
-                      <span
-                        style={{
-                          flex: 1,
-                          minWidth: 0,
-                          fontSize: 13.5,
-                          color: summary ? '#2B2724' : '#CFC8BA',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                        }}
+                    <div key={slot}>
+                      <button
+                        onClick={() => setOpenMeal({ date, slot })}
+                        style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0', background: 'transparent', border: 'none', textAlign: 'left', minHeight: 44, width: '100%' }}
                       >
-                        {summary || 'Sin asignar'}
-                      </span>
-                    </button>
+                        <span style={{ width: 14, fontSize: 11, fontWeight: 700, color: '#766F64', flexShrink: 0 }}>{slot}</span>
+                        <span
+                          style={{
+                            flex: 1,
+                            minWidth: 0,
+                            fontSize: 13.5,
+                            color: summary ? '#2B2724' : '#CFC8BA',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {summary || 'Sin asignar'}
+                        </span>
+                      </button>
+                    <AssembledMealRangeAlert meal={meal} components={components} dailyTarget={dailyTarget} />
+                    </div>
                   );
                 })}
               </div>

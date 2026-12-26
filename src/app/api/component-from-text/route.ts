@@ -4,7 +4,9 @@ import { z } from 'zod';
 import { logAiUsage } from '@/data/log-ai-usage';
 import { guardAi } from '@/data/ai-guard';
 import type { Component } from '@/domain/component';
-import { ingredientCatalogBlock } from '@/lib/ai-prompts';
+import { ingredientCatalogBlock, mealRangeBlock } from '@/lib/ai-prompts';
+import { exceedsMealMax, isValidMealRange, mealRangeForSlots, portionMacros, type MealRange } from '@/domain/meal-range';
+import { ALL_SLOTS, type MealSlot } from '@/domain/meal-slot';
 import { aiRecipeLineSchema } from '@/lib/ai-ingredient-schema';
 
 const roleIdSchema = z.enum(['proteina', 'base', 'verdura', 'fruta', 'lacteo', 'grasa', 'bebida', 'postre']);
@@ -74,26 +76,38 @@ export async function POST(req: Request) {
   const blocked = await guardAi(req);
   if (blocked) return blocked;
 
-  const { description, existing, catalog = [] } = (await req.json()) as {
+  const { description, existing, catalog = [], ranges = null } = (await req.json()) as {
     description: string;
     existing?: Component;
     catalog?: { id: string; name: string }[];
+    /** Rango de macros de cada comida (de la meta del usuario); la porción típica no puede pasarse de su máximo. */
+    ranges?: Record<MealSlot, MealRange> | null;
   };
 
   if (!description?.trim()) return Response.json({ error: 'falta la descripción' }, { status: 400 });
   if (description.length > 1000) return Response.json({ error: 'descripción demasiado larga' }, { status: 400 });
 
   if (!Array.isArray(catalog) || catalog.length > 400) return Response.json({ error: 'catalog inválido' }, { status: 400 });
-  const block = ingredientCatalogBlock(catalog);
+  if (ranges !== null && !ALL_SLOTS.every((slot) => isValidMealRange(ranges[slot]))) {
+    return Response.json({ error: 'ranges inválido' }, { status: 400 });
+  }
+  const block = ingredientCatalogBlock(catalog) + mealRangeBlock(mealRangeForSlots(ranges, null));
   const prompt = existing ? buildEditPrompt(description, existing, block) : buildCreatePrompt(description, block);
 
-  const result = await generateText({
-    model: anthropic('claude-haiku-4-5-20251001'),
-    maxOutputTokens: 3000,
-    output: Output.object({ schema: componentInputSchema }),
-    messages: [{ role: 'user', content: prompt }],
-  });
+  // Se valida en código: un modelo puede ignorar el rango del prompt.
+  const MAX_ATTEMPTS = 3;
+  for (let attempt = 1; ; attempt++) {
+    const result = await generateText({
+      model: anthropic('claude-haiku-4-5-20251001'),
+      maxOutputTokens: 3000,
+      output: Output.object({ schema: componentInputSchema }),
+      messages: [{ role: 'user', content: prompt }],
+    });
+    await logAiUsage('component-from-text', result.usage);
 
-  await logAiUsage('component-from-text', result.usage);
-  return Response.json(result.output);
+    const { macros, macrosBasis, portion, typicalSlots } = result.output;
+    const tooBig = exceedsMealMax(portionMacros(macros, macrosBasis, portion.typical), mealRangeForSlots(ranges, typicalSlots));
+    // Lo describió el usuario: tras el último intento se devuelve igual y lo revisa en el formulario.
+    if (!tooBig || attempt === MAX_ATTEMPTS) return Response.json(result.output);
+  }
 }

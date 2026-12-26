@@ -3,6 +3,8 @@
 import { useState } from 'react';
 import type { Component, NewComponentInput } from '@/domain/component';
 import { useLockBodyScroll } from '@/hooks/use-lock-body-scroll';
+import { useDailyTarget } from '@/hooks/use-daily-target';
+import { mealRangesFor } from '@/domain/meal-range';
 import { ingredientRepo } from '@/data/repositories/ingredient-repo';
 import { resolveAiLines, type AiRecipeLine, type Ingredient } from '@/domain/ingredient';
 import { useIngredientCatalog } from './ingredient-picker';
@@ -48,6 +50,7 @@ export function ComponentAiSheet({
   const [aiResult, setAiResult] = useState<NewComponentInput | null>(null);
   const [proposed, setProposed] = useState<Ingredient[]>([]);
   const catalog = useIngredientCatalog();
+  const dailyTarget = useDailyTarget();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   /** Los ingredientes nuevos de la IA se guardan (pendientes) solo si la receta final los usa. */
@@ -68,6 +71,7 @@ export function ComponentAiSheet({
         body: JSON.stringify({
           description,
           existing,
+          ranges: dailyTarget ? mealRangesFor(dailyTarget) : null,
           catalog: catalog.filter((i) => !i.mergedInto).map((i) => ({ id: i.id, name: i.name })),
         }),
       });

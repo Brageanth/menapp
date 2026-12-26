@@ -16,6 +16,8 @@ import { daysUntilExpiry, formatExpiryLabel } from '@/domain/inventory';
 import { urgentShoppingItemsFromComponents } from '@/domain/shopping-list';
 import type { MealSlot } from '@/domain/meal-slot';
 import { MealDetailSheet } from '@/components/meal-detail-sheet';
+import { AssembledMealRangeAlert } from '@/components/meal-range-alert';
+import { useDailyTarget } from '@/hooks/use-daily-target';
 
 export default function HoyPage() {
   const inventory = useLiveQuery(() => inventoryRepo.list(), [], []);
@@ -26,6 +28,7 @@ export default function HoyPage() {
   const catalog = useLiveQuery(() => ingredientRepo.list(), [], []);
   const [today] = useState(() => todayDate());
   const [openSlot, setOpenSlot] = useState<MealSlot | null>(null);
+  const dailyTarget = useDailyTarget();
 
   const componentMap = useMemo(() => new Map(components.map((c) => [c.id, c])), [components]);
   const todayMeals = useMemo(() => meals.filter((m) => m.date === today), [meals, today]);
@@ -207,24 +210,26 @@ export default function HoyPage() {
               ? meal.entries.map((e) => componentMap.get(e.componentId)?.name).filter(Boolean).join(' + ')
               : null;
             return (
-              <button
-                key={slot}
-                onClick={() => setOpenSlot(slot)}
-                style={{
-                  textAlign: 'left',
-                  display: 'block',
-                  padding: '17px 0',
-                  borderBottom: i < ALL_SLOTS.length - 1 ? '1px solid var(--border)' : 'none',
-                  background: 'transparent',
-                }}
-              >
-                <div className="text-muted" style={{ fontSize: 12.5, fontWeight: 600, marginBottom: 6 }}>
-                  {SLOT_LABELS[slot]}
-                </div>
-                <div className="font-serif" style={{ fontSize: 20, lineHeight: 1.22, color: summary ? 'var(--foreground)' : 'var(--muted)' }}>
-                  {summary || 'Sin asignar'}
-                </div>
-              </button>
+              <div key={slot} style={{ borderBottom: i < ALL_SLOTS.length - 1 ? '1px solid var(--border)' : 'none' }}>
+                <button
+                  onClick={() => setOpenSlot(slot)}
+                  style={{
+                    textAlign: 'left',
+                    display: 'block',
+                    width: '100%',
+                    padding: '17px 0',
+                    background: 'transparent',
+                  }}
+                >
+                  <div className="text-muted" style={{ fontSize: 12.5, fontWeight: 600, marginBottom: 6 }}>
+                    {SLOT_LABELS[slot]}
+                  </div>
+                  <div className="font-serif" style={{ fontSize: 20, lineHeight: 1.22, color: summary ? 'var(--foreground)' : 'var(--muted)' }}>
+                    {summary || 'Sin asignar'}
+                  </div>
+                </button>
+              <AssembledMealRangeAlert meal={meal} components={components} dailyTarget={dailyTarget} />
+              </div>
             );
           })}
         </div>

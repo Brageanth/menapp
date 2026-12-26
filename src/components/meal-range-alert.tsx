@@ -1,6 +1,9 @@
 'use client';
 
-import type { MacroKey, RangeViolation } from '@/domain/meal-range';
+import { mealRangeFor, mealRangeViolations, type MacroKey, type RangeViolation } from '@/domain/meal-range';
+import { mealMacros, type AssembledMeal } from '@/domain/meal-assembly';
+import type { Component } from '@/domain/component';
+import type { MacroTarget } from '@/domain/meal-sizing';
 
 const LABELS: Record<MacroKey, { name: string; unit: string }> = {
   kcal: { name: 'Calorías', unit: 'kcal' },
@@ -28,4 +31,11 @@ export function MealRangeAlert({ violations }: { violations: RangeViolation[] })
       ))}
     </div>
   );
+}
+
+/** El aviso de una comida ya armada contra la meta diaria; nada si no hay comida o meta. */
+export function AssembledMealRangeAlert({ meal, components, dailyTarget }: { meal: AssembledMeal | undefined; components: Component[]; dailyTarget: MacroTarget | null }) {
+  if (!meal || meal.entries.length === 0 || !dailyTarget) return null;
+  const range = mealRangeFor(dailyTarget, meal.slot);
+  return range ? <MealRangeAlert violations={mealRangeViolations(mealMacros(meal, components), range)} /> : null;
 }

@@ -41,7 +41,7 @@ import {
 import { createSavedPlate, filterSavedPlates, applyPlateToMeal, type SavedPlate } from '@/domain/saved-plate';
 import { ALL_SLOTS, SLOT_KCAL_WEIGHTS, SLOT_LABELS, type MealSlot } from '@/domain/meal-slot';
 import { startOfWeek, toDateKey, todayDate, weekDates } from '@/domain/date';
-import { mealRangeFor, mealRangeViolations } from '@/domain/meal-range';
+import { dailyTargetFromProfiles, mealRangeFor, mealRangeViolations } from '@/domain/meal-range';
 import { MealRangeAlert } from '@/components/meal-range-alert';
 import type { Profile } from '@/domain/profile';
 
@@ -168,13 +168,7 @@ function ArmarPageContent() {
 
   const macros = useMemo(() => mealMacros(meal, components), [meal, components]);
 
-  const dayTarget = useMemo<MacroTarget | null>(
-    () =>
-      profile?.kcalTarget
-        ? { kcal: profile.kcalTarget, protein: profile.proteinTarget, carbs: profile.carbsTarget, fat: profile.fatTarget }
-        : null,
-    [profile]
-  );
+  const dayTarget = useMemo<MacroTarget | null>(() => dailyTargetFromProfiles(profile ? [profile] : []), [profile]);
 
   /** kcal y rango min/max de macros de ESTA comida, repartidos desde la meta diaria. */
   const slotKcalTarget = dayTarget?.kcal ? dayTarget.kcal * SLOT_KCAL_WEIGHTS[slot] : null;

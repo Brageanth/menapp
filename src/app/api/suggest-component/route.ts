@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { logAiUsage } from '@/data/log-ai-usage';
 import { guardAi } from '@/data/ai-guard';
 import { buildSuggestionPrompt, ingredientCatalogBlock, isDuplicateName, mealRangeBlock, pickPreparationStyle } from '@/lib/ai-prompts';
-import { exceedsMealMax, type MealRange } from '@/domain/meal-range';
+import { exceedsMealMax, isValidMealRange, portionMacros, type MealRange } from '@/domain/meal-range';
 import { aiRecipeLineSchema } from '@/lib/ai-ingredient-schema';
 
 const schema = z.object({
@@ -38,23 +38,6 @@ const SLOT_LABELS: Record<string, string> = {
   C: 'la cena (algo más liviano que el almuerzo, idealmente no frito ni pesado)',
 };
 
-function isValidRange(range: unknown): range is MealRange {
-  if (typeof range !== 'object' || range === null) return false;
-  return (['kcal', 'protein', 'carbs', 'fat'] as const).every((key) => {
-    const r = (range as Record<string, unknown>)[key];
-    if (r === null) return true;
-    if (typeof r !== 'object' || r === undefined) return false;
-    const { min, max } = r as { min?: unknown; max?: unknown };
-    return typeof min === 'number' && typeof max === 'number' && Number.isFinite(min) && Number.isFinite(max) && min <= max;
-  });
-}
-
-/** Macros de la porción típica sugerida, según la base (por 100 g o por unidad). */
-function typicalPortionMacros(s: z.infer<typeof schema>) {
-  const factor = s.macrosBasis === 'per100g' ? s.portionTypical / 100 : s.portionTypical;
-  return { kcal: s.macros.kcal * factor, protein: s.macros.protein * factor, carbs: s.macros.carbs * factor, fat: s.macros.fat * factor };
-}
-
 export async function POST(req: Request) {
   const blocked = await guardAi(req);
   if (blocked) return blocked;
@@ -75,15 +58,15 @@ export async function POST(req: Request) {
   if (!Array.isArray(catalog) || catalog.length > 400) return Response.json({ error: 'catalog inválido' }, { status: 400 });
   const ingredientsBlock = ingredientCatalogBlock(catalog);
 
-  if (range !== null && !isValidRange(range)) return Response.json({ error: 'range inválido' }, { status: 400 });
+  if (range !== null && !isValidMealRange(range)) return Response.json({ error: 'range inválido' }, { status: 400 });
 
   const mealContext = slot && SLOT_LABELS[slot] ? ` pensado específicamente para ${SLOT_LABELS[slot]} (no propongas algo que no tendría sentido ahí)` : '';
 
   const MAX_ATTEMPTS = 3;
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     const result = await generateText({
-      model: anthropic('claude-sonnet-5-5'),
-      maxOutputTokens: 1200,
+      model: anthropic('claude-haiku-4-5-20251001'),
+      maxOutputTokens: 3000,
       output: Output.object({ schema }),
       messages: [
         {
@@ -100,7 +83,7 @@ export async function POST(req: Request) {
     await logAiUsage('adjust-component', result.usage);
     if (isDuplicateName(result.output.name, existingNames)) continue;
     // Se valida en código: un modelo puede ignorar el rango del prompt.
-    if (exceedsMealMax(typicalPortionMacros(result.output), range)) continue;
+    if (exceedsMealMax(portionMacros(result.output.macros, result.output.macrosBasis, result.output.portionTypical), range)) continue;
     return Response.json(result.output);
   }
   return Response.json({ error: 'sin sugerencia nueva' }, { status: 422 });

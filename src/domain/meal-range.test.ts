@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateMealRange, exceedsMealMax, mealRangeFor, mealRangeViolations, type MealRange } from './meal-range';
+import { dailyTargetFromProfiles, evaluateMealRange, exceedsMealMax, isValidMealRange, mealRangeForSlots, mealRangeFor, mealRangesFor, mealRangeViolations, portionMacros, widestMealRange, type MealRange } from './meal-range';
 
 const DAY = { kcal: 2805, protein: 170, carbs: 356, fat: 78 };
 
@@ -68,5 +68,90 @@ describe('exceedsMealMax', () => {
   });
   it('null no limita', () => {
     expect(exceedsMealMax({ kcal: 9999, protein: 999, carbs: 999, fat: 999 }, null)).toBe(false);
+  });
+});
+
+describe('dailyTargetFromProfiles', () => {
+  const profile = { id: '1', kcalTarget: 2700, proteinTarget: 120, carbsTarget: 375, fatTarget: 80 };
+
+  it('usa el perfil "yo" aunque no sea el primero', () => {
+    const target = dailyTargetFromProfiles([
+      { ...profile, personLabel: 'pareja', kcalTarget: 1800 },
+      { ...profile, personLabel: 'yo' },
+    ]);
+    expect(target).toEqual({ kcal: 2700, protein: 120, carbs: 375, fat: 80 });
+  });
+
+  it('es null sin perfil o sin meta de kcal', () => {
+    expect(dailyTargetFromProfiles([])).toBeNull();
+    expect(dailyTargetFromProfiles([{ ...profile, personLabel: 'yo', kcalTarget: null }])).toBeNull();
+  });
+});
+
+describe('portionMacros', () => {
+  const macros = { kcal: 200, protein: 10, carbs: 20, fat: 8 };
+
+  it('escala por 100 g', () => {
+    expect(portionMacros(macros, 'per100g', 150)).toEqual({ kcal: 300, protein: 15, carbs: 30, fat: 12 });
+  });
+
+  it('escala por unidad', () => {
+    expect(portionMacros(macros, 'perUnit', 2)).toEqual({ kcal: 400, protein: 20, carbs: 40, fat: 16 });
+  });
+});
+
+describe('widestMealRange', () => {
+  const ranges = mealRangesFor(DAY)!;
+
+  it('toma el mínimo más bajo y el máximo más alto de las comidas dadas', () => {
+    const widest = widestMealRange([ranges.O, ranges.A])!;
+    expect(widest.kcal).toEqual({ min: ranges.O.kcal!.min, max: ranges.A.kcal!.max });
+  });
+
+  it('es null sin rangos y conserva null en macros sin meta', () => {
+    expect(widestMealRange([])).toBeNull();
+    const sinProteina = mealRangesFor({ ...DAY, protein: null })!;
+    expect(widestMealRange([sinProteina.D, sinProteina.A])!.protein).toBeNull();
+  });
+});
+
+describe('mealRangesFor', () => {
+  it('da el mismo rango que mealRangeFor en cada comida', () => {
+    expect(mealRangesFor(DAY)!.C).toEqual(mealRangeFor(DAY, 'C'));
+  });
+
+  it('es null sin meta de kcal', () => {
+    expect(mealRangesFor({ kcal: null, protein: 100, carbs: null, fat: null })).toBeNull();
+  });
+});
+
+describe('isValidMealRange', () => {
+  it('acepta un rango derivado de la meta, con macros sin límite', () => {
+    expect(isValidMealRange(mealRangeFor({ ...DAY, fat: null }, 'A'))).toBe(true);
+  });
+
+  it('rechaza formas rotas o min > max', () => {
+    const range = mealRangeFor(DAY, 'A')!;
+    expect(isValidMealRange(null)).toBe(false);
+    expect(isValidMealRange({})).toBe(false);
+    expect(isValidMealRange({ ...range, kcal: { min: 10, max: 1 } })).toBe(false);
+    expect(isValidMealRange({ ...range, kcal: { min: '1', max: 2 } })).toBe(false);
+  });
+});
+
+describe('mealRangeForSlots', () => {
+  const ranges = mealRangesFor(DAY)!;
+
+  it('limita a las comidas donde va la pieza', () => {
+    expect(mealRangeForSlots(ranges, ['O'])).toEqual(ranges.O);
+  });
+
+  it('sin comidas declaradas (versátil) usa el más permisivo de todas', () => {
+    expect(mealRangeForSlots(ranges, null)!.kcal!.max).toBe(ranges.A.kcal!.max);
+    expect(mealRangeForSlots(ranges, [])!.kcal!.max).toBe(ranges.A.kcal!.max);
+  });
+
+  it('sin rangos no limita', () => {
+    expect(mealRangeForSlots(null, ['A'])).toBeNull();
   });
 });
