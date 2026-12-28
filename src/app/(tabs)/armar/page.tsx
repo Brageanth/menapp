@@ -38,6 +38,7 @@ import {
   type AssembledMeal,
   type MealComponentEntry,
 } from '@/domain/meal-assembly';
+import { hasEaten } from '@/domain/meal-eaten';
 import { createSavedPlate, filterSavedPlates, applyPlateToMeal, type SavedPlate } from '@/domain/saved-plate';
 import { ALL_SLOTS, SLOT_KCAL_WEIGHTS, SLOT_LABELS, type MealSlot } from '@/domain/meal-slot';
 import { startOfWeek, toDateKey, todayDate, weekDates } from '@/domain/date';
@@ -561,8 +562,10 @@ function ArmarPageContent() {
         varietyWindowDays: VARIETY_WINDOW_DAYS,
         now: new Date(),
       });
+      // Una comida con algo ya comido es registro del día: generar el menú no la pisa.
+      const pending = plan.filter((p) => !hasEaten(meals.find((m) => m.id === `${p.date}-${p.slot}`)));
       await Promise.all(
-        plan.map((p) => {
+        pending.map((p) => {
           const id = `${p.date}-${p.slot}`;
           const existing = meals.find((m) => m.id === id);
           const next: AssembledMeal = { id, date: p.date, slot: p.slot, entries: p.entries, updatedAt: new Date().toISOString() };

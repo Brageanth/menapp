@@ -20,6 +20,11 @@ import type { MealSlot } from '@/domain/meal-slot';
 import { MealDetailSheet } from '@/components/meal-detail-sheet';
 import { AssembledMealRangeAlert } from '@/components/meal-range-alert';
 import { useDailyTarget } from '@/hooks/use-daily-target';
+import { ComponentEatenCheck, PlateEatenCheck } from '@/components/eaten-check';
+import { EatenSummary } from '@/components/eaten-summary';
+import { eatenMacros } from '@/domain/meal-eaten';
+import { dailyNutritionFromMeals } from '@/domain/daily-nutrition';
+import { formatQuantity } from '@/domain/component';
 
 export default function HoyPage() {
   const inventory = useLiveQuery(() => inventoryRepo.list(), [], []);
@@ -207,7 +212,13 @@ export default function HoyPage() {
           </div>
         )}
 
-        <div style={{ display: 'flex', flexDirection: 'column' }}>
+        <EatenSummary
+          eaten={eatenMacros(todayMeals, components)}
+          planned={dailyNutritionFromMeals(todayMeals, components)}
+          target={dailyTarget}
+        />
+
+        <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0 }}>
           {ALL_SLOTS.map((slot, i) => {
             const meal = todayMeals.find((m) => m.slot === slot);
             const summary = meal
@@ -215,12 +226,14 @@ export default function HoyPage() {
               : null;
             return (
               <div key={slot} style={{ borderBottom: i < ALL_SLOTS.length - 1 ? '1px solid var(--border)' : 'none' }}>
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
                 <button
                   onClick={() => setOpenSlot(slot)}
                   style={{
                     textAlign: 'left',
                     display: 'block',
-                    width: '100%',
+                    flex: 1,
+                    minWidth: 0,
                     padding: '17px 0',
                     background: 'transparent',
                   }}
@@ -232,6 +245,27 @@ export default function HoyPage() {
                     {summary || 'Sin asignar'}
                   </div>
                 </button>
+                {meal && summary && (
+                  <div style={{ paddingTop: 6 }}>
+                    <PlateEatenCheck meal={meal} label={SLOT_LABELS[slot]} caption="Comí" />
+                  </div>
+                )}
+                </div>
+                {meal && meal.entries.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', marginTop: -8, paddingBottom: 8 }}>
+                    {meal.entries.map((e) => {
+                      const c = componentMap.get(e.componentId);
+                      if (!c) return null;
+                      return (
+                        <div key={e.componentId} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <ComponentEatenCheck meal={meal} componentId={e.componentId} label={c.name} />
+                          <span style={{ flex: 1, minWidth: 0, fontSize: 14 }}>{c.name}</span>
+                          <span className="text-muted" style={{ fontSize: 12.5, fontVariantNumeric: 'tabular-nums' }}>{formatQuantity(c, e.quantity)}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               <AssembledMealRangeAlert meal={meal} components={components} dailyTarget={dailyTarget} />
               </div>
             );

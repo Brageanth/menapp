@@ -7,6 +7,8 @@ export interface MealComponentEntry {
   quantity: number;
   /** Candado: el ajuste automático nunca puede tocar esta entrada. */
   locked: boolean;
+  /** Marcado como comido. */
+  eaten?: boolean;
 }
 
 /** C1: una comida armada para una fecha/slot con componentes. */
@@ -28,8 +30,9 @@ export function createAssembledMeal(id: string, date: string, slot: MealSlot): A
 
 /** C1: agrega o actualiza la cantidad de un componente en la comida. */
 export function setEntry(meal: AssembledMeal, componentId: string, quantity: number, locked = false): AssembledMeal {
+  const previous = meal.entries.find((e) => e.componentId === componentId);
   const entries = meal.entries.filter((e) => e.componentId !== componentId);
-  entries.push({ componentId, quantity, locked });
+  entries.push({ componentId, quantity, locked, ...(previous?.eaten ? { eaten: true } : {}) });
   return { ...meal, entries, updatedAt: nowIso() };
 }
 
@@ -61,13 +64,22 @@ export function mealMacros(meal: AssembledMeal, components: Component[]): Macros
   return totals;
 }
 
+/** Entradas sin marcas de comido: lo comido pertenece a una fecha, no viaja con la combinación. */
+export function withoutEaten(entries: MealComponentEntry[]): MealComponentEntry[] {
+  return entries.map((entry) => {
+    const copy = { ...entry };
+    delete copy.eaten;
+    return copy;
+  });
+}
+
 /** C4: copia las entradas de una comida a otra fecha/slot (repetir un día o una comida puntual). */
 export function copyMeal(meal: AssembledMeal, newId: string, newDate: string, newSlot: MealSlot = meal.slot): AssembledMeal {
   return {
     id: newId,
     date: newDate,
     slot: newSlot,
-    entries: meal.entries.map((e) => ({ ...e })),
+    entries: withoutEaten(meal.entries),
     updatedAt: nowIso(),
   };
 }

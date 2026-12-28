@@ -1,5 +1,5 @@
 import type { MealSlot } from './meal-slot';
-import type { MealComponentEntry } from './meal-assembly';
+import { withoutEaten, type MealComponentEntry } from './meal-assembly';
 
 export type SavedPlateStatus = 'active' | 'archived';
 
@@ -21,7 +21,7 @@ function nowIso(): string {
 export function createSavedPlate(id: string, name: string, slot: MealSlot, entries: MealComponentEntry[]): SavedPlate {
   if (!name.trim()) throw new Error('El nombre del plato es obligatorio.');
   if (entries.length === 0) throw new Error('Un plato guardado necesita al menos un componente.');
-  return { id, name: name.trim(), slot, entries, status: 'active', updatedAt: nowIso() };
+  return { id, name: name.trim(), slot, entries: withoutEaten(entries), status: 'active', updatedAt: nowIso() };
 }
 
 export function archiveSavedPlate(plate: SavedPlate): SavedPlate {

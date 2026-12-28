@@ -9,6 +9,8 @@ import { mealMacros } from '@/domain/meal-assembly';
 import { SLOT_LABELS } from '@/domain/meal-slot';
 import { useLockBodyScroll } from '@/hooks/use-lock-body-scroll';
 import { RecipeDetailSheet } from '@/components/recipe-detail-sheet';
+import { ComponentEatenCheck, PlateEatenCheck } from '@/components/eaten-check';
+import { todayDate } from '@/domain/date';
 
 /** Detalle de una comida del menú: lista sus platos; tocar uno abre su receta. */
 export function MealDetailSheet({
@@ -29,6 +31,7 @@ export function MealDetailSheet({
 
   const entries = meal?.entries ?? [];
   const macros = meal ? mealMacros(meal, Array.from(componentMap.values())) : null;
+  const canMarkEaten = date <= todayDate();
   const armarHref = `/armar?date=${date}&slot=${slot}`;
 
   return (
@@ -51,6 +54,12 @@ export function MealDetailSheet({
             )}
           </div>
 
+          {meal && canMarkEaten && entries.length > 0 && (
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <PlateEatenCheck meal={meal} label="todo el plato" caption="Comí todo" />
+            </div>
+          )}
+
           {entries.length === 0 && <p style={{ fontSize: 14, color: '#766F64' }}>Sin asignar todavía.</p>}
 
           {(
@@ -60,11 +69,12 @@ export function MealDetailSheet({
                 if (!c) return null;
                 const hasRecipe = (c.ingredients?.length ?? 0) > 0 || (c.steps?.length ?? 0) > 0;
                 return (
+                  <div key={e.componentId} style={{ display: 'flex', alignItems: 'center', gap: 10, borderBottom: '1px solid #E3DED3' }}>
+                  {meal && canMarkEaten && <ComponentEatenCheck meal={meal} componentId={e.componentId} label={c.name} />}
                   <button
-                    key={e.componentId}
                     className="press"
                     onClick={() => setRecipe({ component: c, quantity: e.quantity })}
-                    style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '14px 0', borderBottom: '1px solid #E3DED3', background: 'transparent', textAlign: 'left', minHeight: 52 }}
+                    style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 10, padding: '14px 0', background: 'transparent', textAlign: 'left', minHeight: 52 }}
                   >
                     <span style={{ flex: 1, minWidth: 0 }}>
                       <span style={{ display: 'block', fontSize: 16, fontWeight: 600, color: '#2B2724' }}>{c.name}</span>
@@ -73,6 +83,7 @@ export function MealDetailSheet({
                     <span style={{ fontSize: 14, fontWeight: 600, color: '#2B2724', fontVariantNumeric: 'tabular-nums' }}>{formatQuantity(c, e.quantity)}</span>
                     <span aria-hidden style={{ color: '#766F64' }}>›</span>
                   </button>
+                  </div>
                 );
               })}
             </div>

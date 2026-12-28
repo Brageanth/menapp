@@ -9,13 +9,14 @@ import { componentRepo } from '@/data/repositories/component-repo';
 import { componentBatchRepo } from '@/data/repositories/component-batch-repo';
 import { ingredientRepo } from '@/data/repositories/ingredient-repo';
 import { startOfWeek, weekDates, todayDate } from '@/domain/date';
-import { ALL_SLOTS, type MealSlot } from '@/domain/meal-slot';
+import { ALL_SLOTS, SLOT_LABELS, type MealSlot } from '@/domain/meal-slot';
 import { deriveShoppingListFromComponents } from '@/domain/shopping-list';
 import { FEATURES } from '@/lib/feature-flags';
 import type { AssembledMeal } from '@/domain/meal-assembly';
 import { MealDetailSheet } from '@/components/meal-detail-sheet';
 import { AssembledMealRangeAlert } from '@/components/meal-range-alert';
 import { useDailyTarget } from '@/hooks/use-daily-target';
+import { PlateEatenCheck } from '@/components/eaten-check';
 
 const DAY_LABELS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 
@@ -161,9 +162,10 @@ export default function SemanaPage() {
                   const summary = summaryFor(meal);
                   return (
                     <div key={slot}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       <button
                         onClick={() => setOpenMeal({ date, slot })}
-                        style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0', background: 'transparent', border: 'none', textAlign: 'left', minHeight: 44, width: '100%' }}
+                        style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0', background: 'transparent', border: 'none', textAlign: 'left', minHeight: 44, flex: 1, minWidth: 0 }}
                       >
                         <span style={{ width: 14, fontSize: 11, fontWeight: 700, color: '#766F64', flexShrink: 0 }}>{slot}</span>
                         <span
@@ -180,6 +182,8 @@ export default function SemanaPage() {
                           {summary || 'Sin asignar'}
                         </span>
                       </button>
+                      {meal && summary && date <= today && <PlateEatenCheck meal={meal} label={`${SLOT_LABELS[slot]} del ${date.slice(8)}`} />}
+                      </div>
                     <AssembledMealRangeAlert meal={meal} components={components} dailyTarget={dailyTarget} />
                     </div>
                   );
